@@ -1,0 +1,21 @@
+{
+  "name": "markoo",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild src/runtime.ts --bundle --minify --format=iife --target=es2020 --outfile=public/markoo-runtime.js",
+    "typecheck": "tsc --noEmit"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.134.0",
+    "@supabase/supabase-js": "^2.118.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.5",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2"
+  }
+}
