@@ -16,6 +16,7 @@ alter table public.docs replica identity full;
 alter publication supabase_realtime add table public.docs;
 
 create table if not exists public.membros (
+  id        bigint generated always as identity unique,
   user_id   uuid primary key references auth.users(id) on delete cascade,
   email     text not null,
   nome      text not null,
