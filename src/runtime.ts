@@ -8,10 +8,12 @@
 import { createClient, type Session, type SupabaseClient } from "@supabase/supabase-js";
 
 type Dados = Record<string, unknown>;
-type Config = { supabaseUrl: string; supabaseAnonKey: string; donos: string[] };
+type Config = { supabaseUrl: string; supabaseAnonKey: string };
+type Membro = { user_id: string; email: string; nome: string; papel: "dono" | "membro"; aprovado: boolean; criado_em: string };
 
 let supabase: SupabaseClient;
 let config: Config;
+let eu: Membro;
 const pronto = iniciar();
 
 async function iniciar(): Promise<Session> {
@@ -22,12 +24,21 @@ async function iniciar(): Promise<Session> {
     throw new Error("sem configuração");
   }
   supabase = createClient(config.supabaseUrl, config.supabaseAnonKey);
-  const { data } = await supabase.auth.getSession();
-  const sessao = data.session ?? (await pedirLogin());
+  let sessao = (await supabase.auth.getSession()).data.session;
+  for (;;) {
+    sessao ??= await pedirAcesso();
+    const m = await meuRegistro(sessao);
+    if (m?.aprovado) {
+      eu = m;
+      break;
+    }
+    await telaEspera(m);
+  }
   supabase.auth.onAuthStateChange((evento) => {
     if (evento === "SIGNED_OUT") location.reload();
   });
   await salvarPerfil(sessao);
+  if (eu.papel === "dono") botaoEquipe();
   return sessao;
 }
 
@@ -37,54 +48,184 @@ async function token(): Promise<string> {
   return data.session?.access_token ?? "";
 }
 
-/* ---------------- Login ---------------- */
+async function meuRegistro(s: Session): Promise<Membro | null> {
+  const { data } = await supabase.from("membros").select("*").eq("user_id", s.user.id).maybeSingle();
+  return (data as Membro) ?? null;
+}
 
-function pedirLogin(): Promise<Session> {
+/* ---------------- Acesso: entrar, criar conta, aguardar aprovação ---------------- */
+
+const ESTILO = `
+  .mk-tela{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;background:#f4f4f5;font-family:Inter,system-ui,sans-serif;padding:16px;overflow:auto}
+  .mk-tela .cx{background:#fff;border:1px solid #e4e4e7;border-radius:12px;padding:28px;width:100%;max-width:380px;display:grid;gap:12px;box-sizing:border-box}
+  .mk-tela h1{font-size:20px;margin:0 0 4px;color:#111}
+  .mk-tela p{margin:0;color:#5b5b60;font-size:14px;line-height:1.45}
+  .mk-tela label{display:grid;gap:4px;font-size:13px;color:#3f3f46}
+  .mk-tela input{font:inherit;padding:10px 12px;border:1px solid #d4d4d8;border-radius:8px}
+  .mk-tela button{font:inherit;font-weight:600;padding:10px 12px;border:0;border-radius:8px;background:#111;color:#fff;cursor:pointer}
+  .mk-tela button.sec{background:#fff;color:#111;border:1px solid #d4d4d8}
+  .mk-tela button:disabled{opacity:.6;cursor:default}
+  .mk-tela .abas{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:#f4f4f5;border-radius:8px;padding:4px}
+  .mk-tela .abas button{background:transparent;color:#5b5b60;padding:8px}
+  .mk-tela .abas button.on{background:#fff;color:#111;box-shadow:0 0 0 1px #e4e4e7}
+  .mk-tela .erro{color:#b42318;font-size:13px;min-height:1em}
+  .mk-tela .ok{color:#17804c;font-size:13px}
+`;
+
+function abrirTela(html: string): HTMLDivElement {
+  const caixa = document.createElement("div");
+  caixa.className = "mk-tela";
+  caixa.innerHTML = `<style>${ESTILO}</style><div class="cx">${html}</div>`;
+  document.body.appendChild(caixa);
+  return caixa;
+}
+
+function pedirAcesso(): Promise<Session> {
   return new Promise((resolve) => {
-    const caixa = document.createElement("div");
-    caixa.id = "markoo-login";
-    caixa.innerHTML = `
-      <style>
-        #markoo-login{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;background:#f4f4f5;font-family:Inter,system-ui,sans-serif;padding:16px}
-        #markoo-login form{background:#fff;border:1px solid #e4e4e7;border-radius:12px;padding:28px;width:100%;max-width:360px;display:grid;gap:12px}
-        #markoo-login h1{font-size:20px;margin:0 0 4px;color:#111}
-        #markoo-login p{margin:0;color:#5b5b60;font-size:14px}
-        #markoo-login label{display:grid;gap:4px;font-size:13px;color:#3f3f46}
-        #markoo-login input{font:inherit;padding:10px 12px;border:1px solid #d4d4d8;border-radius:8px}
-        #markoo-login button{font:inherit;font-weight:600;padding:10px 12px;border:0;border-radius:8px;background:#111;color:#fff;cursor:pointer}
-        #markoo-login button:disabled{opacity:.6;cursor:default}
-        #markoo-login .erro{color:#b42318;font-size:13px;min-height:1em}
-      </style>
+    const caixa = abrirTela(`
+      <h1>MARKOO</h1>
+      <div class="abas"><button type="button" data-aba="entrar" class="on">Entrar</button><button type="button" data-aba="criar">Criar conta</button></div>
       <form>
-        <h1>MARKOO</h1>
-        <p>Entre com o e-mail e a senha da sua conta da agência.</p>
-        <label>E-mail<input name="email" type="email" autocomplete="username" required></label>
-        <label>Senha<input name="senha" type="password" autocomplete="current-password" required></label>
-        <button type="submit">Entrar</button>
-        <div class="erro" role="alert"></div>
-      </form>`;
-    document.body.appendChild(caixa);
+        <div class="campos" style="display:grid;gap:12px">
+          <label class="so-criar" hidden>Seu nome<input name="nome" autocomplete="name"></label>
+          <label>E-mail<input name="email" type="email" autocomplete="username" required></label>
+          <label>Senha<input name="senha" type="password" autocomplete="current-password" minlength="6" required></label>
+          <button type="submit">Entrar</button>
+          <div class="erro" role="alert"></div>
+          <div class="ok"></div>
+        </div>
+      </form>
+      <p class="dica">Quem cria a conta primeiro vira dono. Os demais entram depois que um dono aprovar.</p>`);
     const form = caixa.querySelector("form")!;
-    const erro = caixa.querySelector(".erro")!;
-    const botao = caixa.querySelector("button")!;
+    const erro = caixa.querySelector<HTMLElement>(".erro")!;
+    const ok = caixa.querySelector<HTMLElement>(".ok")!;
+    const botao = form.querySelector<HTMLButtonElement>("button[type=submit]")!;
+    const nome = caixa.querySelector<HTMLElement>(".so-criar")!;
+    const senha = form.querySelector<HTMLInputElement>("input[name=senha]")!;
+    let modo: "entrar" | "criar" = "entrar";
+    caixa.querySelectorAll<HTMLButtonElement>("[data-aba]").forEach((b) =>
+      b.addEventListener("click", () => {
+        modo = b.dataset.aba as "entrar" | "criar";
+        caixa.querySelectorAll("[data-aba]").forEach((x) => x.classList.toggle("on", x === b));
+        nome.hidden = modo === "entrar";
+        botao.textContent = modo === "entrar" ? "Entrar" : "Criar conta";
+        senha.autocomplete = modo === "entrar" ? "current-password" : "new-password";
+        erro.textContent = ok.textContent = "";
+      }),
+    );
     form.addEventListener("submit", async (ev) => {
       ev.preventDefault();
       const f = new FormData(form);
+      const email = String(f.get("email") || "").trim();
+      const password = String(f.get("senha") || "");
       botao.disabled = true;
-      erro.textContent = "";
-      const { data, error } = await supabase.auth.signInWithPassword({
-        email: String(f.get("email") || "").trim(),
-        password: String(f.get("senha") || ""),
-      });
+      erro.textContent = ok.textContent = "";
+      if (modo === "entrar") {
+        const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+        botao.disabled = false;
+        if (error || !data.session) {
+          erro.textContent = "E-mail ou senha incorretos.";
+          return;
+        }
+        caixa.remove();
+        resolve(data.session);
+        return;
+      }
+      const { data, error } = await supabase.auth.signUp({ email, password, options: { data: { name: String(f.get("nome") || "").trim() } } });
       botao.disabled = false;
-      if (error || !data.session) {
-        erro.textContent = "E-mail ou senha incorretos.";
+      if (error) {
+        erro.textContent = /registered|already/i.test(error.message) ? "Este e-mail já tem conta. Use a aba Entrar." : `Não consegui criar a conta: ${error.message}`;
+        return;
+      }
+      if (!data.session) {
+        ok.textContent = "Conta criada. Confirme o e-mail que enviamos e depois entre pela aba Entrar.";
         return;
       }
       caixa.remove();
       resolve(data.session);
     });
   });
+}
+
+function telaEspera(m: Membro | null): Promise<void> {
+  return new Promise((resolve) => {
+    const caixa = abrirTela(`
+      <h1>Aguardando aprovação</h1>
+      <p>${m ? "Sua conta foi criada. Um dono do MARKOO precisa aprovar o seu acesso." : "Não encontrei o cadastro desta conta. Saia e crie a conta de novo."}</p>
+      <button type="button" data-ac="ver">Verificar de novo</button>
+      <button type="button" class="sec" data-ac="sair">Sair</button>`);
+    caixa.querySelector("[data-ac=ver]")!.addEventListener("click", () => {
+      caixa.remove();
+      resolve();
+    });
+    caixa.querySelector("[data-ac=sair]")!.addEventListener("click", async () => {
+      await supabase.auth.signOut();
+    });
+  });
+}
+
+/* ---------------- Equipe (só para donos) ---------------- */
+
+function botaoEquipe() {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.textContent = "Equipe";
+  b.style.cssText = "position:fixed;right:16px;bottom:16px;z-index:9000;font:600 13px Inter,system-ui,sans-serif;padding:8px 14px;border-radius:999px;border:1px solid #d4d4d8;background:#fff;color:#111;cursor:pointer;box-shadow:0 1px 4px rgba(0,0,0,.12)";
+  document.body.appendChild(b);
+  const contar = async () => {
+    const { count } = await supabase.from("membros").select("user_id", { count: "exact", head: true }).eq("aprovado", false);
+    b.textContent = count ? `Equipe (${count} aguardando)` : "Equipe";
+  };
+  contar();
+  b.addEventListener("click", () => painelEquipe(contar));
+}
+
+async function painelEquipe(aoFechar: () => void) {
+  const caixa = abrirTela(`<h1>Equipe</h1><div class="lista" style="display:grid;gap:8px"></div><div class="erro" role="alert"></div><button type="button" class="sec" data-ac="fechar">Fechar</button>`);
+  const lista = caixa.querySelector<HTMLElement>(".lista")!;
+  const erro = caixa.querySelector<HTMLElement>(".erro")!;
+  caixa.querySelector("[data-ac=fechar]")!.addEventListener("click", () => {
+    caixa.remove();
+    aoFechar();
+  });
+  const desenhar = async () => {
+    const { data, error } = await supabase.from("membros").select("*").order("criado_em");
+    if (error) {
+      erro.textContent = "Não consegui carregar a equipe.";
+      return;
+    }
+    lista.innerHTML = "";
+    for (const m of data as Membro[]) {
+      const linha = document.createElement("div");
+      linha.style.cssText = "display:flex;gap:8px;align-items:center;justify-content:space-between;border:1px solid #e4e4e7;border-radius:8px;padding:8px 10px";
+      const info = document.createElement("div");
+      info.style.cssText = "min-width:0;font-size:13px;color:#111";
+      const quem = document.createElement("div");
+      quem.style.fontWeight = "600";
+      quem.textContent = `${m.nome}${m.papel === "dono" ? " (dono)" : ""}`;
+      const mail = document.createElement("div");
+      mail.style.cssText = "color:#5b5b60;overflow:hidden;text-overflow:ellipsis";
+      mail.textContent = `${m.email} · ${m.aprovado ? "aprovado" : "aguardando"}`;
+      info.append(quem, mail);
+      linha.appendChild(info);
+      if (m.user_id !== eu.user_id) {
+        const acao = document.createElement("button");
+        acao.type = "button";
+        acao.className = m.aprovado ? "sec" : "";
+        acao.style.whiteSpace = "nowrap";
+        acao.textContent = m.aprovado ? "Remover acesso" : "Aprovar";
+        acao.addEventListener("click", async () => {
+          acao.disabled = true;
+          const { error: e } = await supabase.from("membros").update({ aprovado: !m.aprovado }).eq("user_id", m.user_id);
+          if (e) erro.textContent = "Não consegui salvar a mudança.";
+          await desenhar();
+        });
+        linha.appendChild(acao);
+      }
+      lista.appendChild(linha);
+    }
+  };
+  await desenhar();
 }
 
 function mostrarErro(msg: string) {
@@ -98,9 +239,8 @@ function mostrarErro(msg: string) {
 
 async function salvarPerfil(s: Session) {
   const u = s.user;
-  const nome = (u.user_metadata?.name as string) || (u.user_metadata?.full_name as string) || (u.email || "").split("@")[0];
   try {
-    await gravar(`perfis/${u.id}`, { id: u.id, name: nome });
+    await gravar(`perfis/${u.id}`, { id: u.id, name: eu.nome });
   } catch (e) {
     console.warn("perfil", e);
   }
@@ -328,8 +468,8 @@ const user = {
     return (await pronto).user.id;
   },
   async isOwner() {
-    const email = ((await pronto).user.email || "").toLowerCase();
-    return config.donos.includes(email);
+    await pronto;
+    return eu.papel === "dono";
   },
   async profiles(ids: string[]) {
     await pronto;

@@ -5,7 +5,7 @@ Esta primeira versão reproduz a página que rodava no claude.ai, sem funções 
 
 ## O que funciona agora
 
-- Login com e-mail e senha (Supabase Auth)
+- Cada pessoa cria a própria conta na tela inicial (Supabase Auth). O primeiro cadastro vira dono; os demais ficam aguardando e o dono aprova no botão "Equipe" dentro do app
 - Banco de dados compartilhado entre os gestores (Supabase Postgres)
 - Agente que gera planos, briefings e cronogramas (Claude API, chamada pelo servidor)
 - Downloads de artes e CSV
@@ -17,13 +17,12 @@ Esta primeira versão reproduz a página que rodava no claude.ai, sem funções 
 
 ## Como publicar
 
-1. **Supabase**: crie um projeto, abra *SQL Editor* e rode `supabase/schema.sql`. Em *Authentication → Users*, crie uma conta para cada pessoa da agência e desligue *Allow new users to sign up* (Authentication → Sign In / Providers).
+1. **Supabase**: crie um projeto e rode `supabase/schema.sql` no *SQL Editor* (no projeto atual já está aplicado). Em *Authentication → Sign In / Providers* deixe **ligado** "Allow new users to sign up" e, se quiser que a pessoa entre na hora sem e-mail de confirmação, desligue "Confirm email". O acesso aos dados continua restrito a quem o dono aprovou.
 2. **Claude API**: crie uma chave em console.anthropic.com.
 3. **Vercel**: importe este repositório. Em *Settings → Environment Variables* cadastre os valores de `.env.example`:
    - `ANTHROPIC_API_KEY`
    - `SUPABASE_URL` e `SUPABASE_ANON_KEY` (Supabase → Project Settings → API)
-   - `MARKOO_OWNER_EMAILS` (e-mails dos donos, separados por vírgula)
-4. Faça o deploy. Não coloque chaves no código nem em conversas.
+4. Faça o deploy. **Crie a sua conta primeiro**: ela vira a do dono. Não coloque chaves no código nem em conversas.
 
 ## Como funciona
 
@@ -33,7 +32,7 @@ Esta primeira versão reproduz a página que rodava no claude.ai, sem funções 
 | --- | --- |
 | `db` | tabela `docs` no Supabase, caminhos como `planos/abc` |
 | `sample` | `POST /api/sample` (Claude API, resposta em streaming) |
-| `user` | sessão do Supabase |
+| `user` | sessão do Supabase e tabela `membros` (dono ou membro, aprovado ou não) |
 | `downloads` | download pelo navegador |
 | `mcp` | indisponível por enquanto |
 
@@ -41,4 +40,4 @@ Rodar o build: `npm install && npm run build`. Checar tipos: `npm run typecheck`
 
 ## Segurança
 
-Todos os usuários logados leem e escrevem tudo, como na versão do claude.ai (uma equipe só). A publicação de campanhas continua exigindo clique e confirmação na página.
+Só membros aprovados leem e escrevem (regras no próprio banco). Todos os aprovados veem tudo, como na versão do claude.ai (uma equipe só); só o dono aprova ou remove pessoas. A publicação de campanhas continua exigindo clique e confirmação na página.
