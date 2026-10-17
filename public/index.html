@@ -919,8 +919,8 @@ async function adsCall(tool, input){
 }
 function erroMeta(e){
   const c = e?.code, m = e?.message || "";
-  if (c === "needs_reauth") return "A conexão com o Meta Ads expirou. Reconecte o conector ADS em claude.ai, Configurações → Conectores.";
-  if (c === "server_not_connected") return "O conector ADS não está conectado na sua conta. Adicione em claude.ai, Configurações → Conectores.";
+  if (c === "needs_reauth") return "A conexão com o Meta Ads expirou. Clique em \"Meta Ads\" no canto da tela, desconecte e conecte de novo.";
+  if (c === "server_not_connected") return "O Meta Ads não está conectado na sua conta. Clique em \"Conectar Meta Ads\" no canto inferior direito da tela.";
   if (c === "selection_required") return "Há mais de um conector ADS. Escolha qual usar no aviso do claude.ai e tente de novo.";
   if (c === "not_in_manifest") return "O conector ADS não foi permitido para esta página. Libere nas permissões do artefato.";
   if (c === "blocked_by_policy") return "A política da sua organização bloqueia esta ação do conector.";

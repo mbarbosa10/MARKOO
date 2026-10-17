@@ -68,3 +68,18 @@ create policy "membro le" on public.docs for select to authenticated using (publ
 create policy "membro escreve" on public.docs for insert to authenticated with check (public.eh_membro());
 create policy "membro altera" on public.docs for update to authenticated using (public.eh_membro()) with check (public.eh_membro());
 create policy "membro apaga" on public.docs for delete to authenticated using (public.eh_membro());
+
+-- Conexão de cada usuário com o Meta Ads (token do Facebook Login). Só o próprio usuário lê e altera.
+create table if not exists public.meta_conexoes (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  meta_user_id text not null,
+  meta_nome text,
+  token text not null,
+  expira_em timestamptz,
+  atualizado_em timestamptz not null default now()
+);
+alter table public.meta_conexoes enable row level security;
+create policy "meta propria: ver" on public.meta_conexoes for select to authenticated using (user_id = (select auth.uid()));
+create policy "meta propria: criar" on public.meta_conexoes for insert to authenticated with check (user_id = (select auth.uid()));
+create policy "meta propria: alterar" on public.meta_conexoes for update to authenticated using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+create policy "meta propria: apagar" on public.meta_conexoes for delete to authenticated using (user_id = (select auth.uid()));
