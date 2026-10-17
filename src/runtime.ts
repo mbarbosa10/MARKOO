@@ -8,7 +8,7 @@
 import { createClient, type Session, type SupabaseClient } from "@supabase/supabase-js";
 
 type Dados = Record<string, unknown>;
-type Config = { supabaseUrl: string; supabaseAnonKey: string };
+type Config = { supabaseUrl: string; supabaseAnonKey: string; metaAppId?: string };
 type Membro = { id: number; user_id: string; email: string; nome: string; whatsapp: string | null; papel: "dono" | "membro"; aprovado: boolean; criado_em: string };
 
 let supabase: SupabaseClient;
@@ -60,6 +60,8 @@ async function iniciarAcesso(): Promise<Session> {
   barra.style.cssText = "position:fixed;right:16px;bottom:16px;z-index:9000;display:flex;gap:8px";
   document.body.appendChild(barra);
   if (eu.papel === "dono") botaoEquipe(barra);
+  await concluirConexaoMeta();
+  botaoMeta(barra);
   botaoSair(barra);
   return sessao;
 }
@@ -561,9 +563,69 @@ const downloads = {
   },
 };
 
+/* ---------------- Meta Ads (conexão de cada usuário) ---------------- */
+
+const ESCOPOS_META = "ads_management,ads_read,business_management,pages_show_list,pages_read_engagement,instagram_basic";
+const VERSAO_META = "v23.0";
+
+async function chamarApi(caminho: string, corpo: unknown): Promise<Response> {
+  return fetch(caminho, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${(await supabase.auth.getSession()).data.session?.access_token ?? ""}` }, body: JSON.stringify(corpo) });
+}
+
+// Ao voltar do Facebook Login a página recebe ?code=...&state=...: troca o código e limpa o endereço.
+async function concluirConexaoMeta() {
+  const q = new URLSearchParams(location.search);
+  const code = q.get("code");
+  const state = q.get("state");
+  if (!code || !state || state !== sessionStorage.getItem("markoo.meta.state")) return;
+  sessionStorage.removeItem("markoo.meta.state");
+  history.replaceState(null, "", location.pathname);
+  const r = await chamarApi("/api/meta-trocar", { code, redirect_uri: location.origin + "/" });
+  const j = (await r.json().catch(() => ({}))) as { nome?: string; error?: string };
+  alert(r.ok ? `Meta Ads conectado${j.nome ? ` como ${j.nome}` : ""}.` : j.error || "Não consegui conectar o Meta Ads.");
+}
+
+function iniciarLoginMeta() {
+  if (!config.metaAppId) {
+    alert("O Meta Ads ainda não está configurado: faltam META_APP_ID e META_APP_SECRET na Vercel.");
+    return;
+  }
+  const state = crypto.randomUUID();
+  sessionStorage.setItem("markoo.meta.state", state);
+  const p = new URLSearchParams({ client_id: config.metaAppId, redirect_uri: location.origin + "/", state, scope: ESCOPOS_META, response_type: "code" });
+  location.href = `https://www.facebook.com/${VERSAO_META}/dialog/oauth?${p}`;
+}
+
+async function botaoMeta(barra: HTMLElement) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.style.cssText = ESTILO_BOTAO;
+  b.textContent = "Conectar Meta Ads";
+  barra.insertBefore(b, barra.lastElementChild);
+  const { data } = await supabase.from("meta_conexoes").select("meta_nome").eq("user_id", eu.user_id).maybeSingle();
+  if (data) b.textContent = `Meta Ads: ${data.meta_nome || "conectado"}`;
+  b.addEventListener("click", async () => {
+    if (!data) return iniciarLoginMeta();
+    if (!confirm("Desconectar o Meta Ads desta conta do MARKOO?")) return;
+    await supabase.from("meta_conexoes").delete().eq("user_id", eu.user_id);
+    location.reload();
+  });
+}
+
+const mcp = {
+  async callTool(servidor: string, ferramenta: string, args: Dados) {
+    if (servidor !== "ADS") throw Object.assign(new Error("O conector não está disponível nesta visualização."), { code: "not_granted" });
+    await pronto;
+    const r = await chamarApi("/api/meta", { tool: ferramenta, args });
+    const j = (await r.json().catch(() => ({}))) as { payload?: unknown; error?: { code?: string; message?: string } };
+    if (!r.ok || j.error) throw Object.assign(new Error(j.error?.message || "Falha ao falar com o Meta."), { code: j.error?.code || "upstream_error" });
+    return j;
+  },
+};
+
 /* ---------------- window.claude ---------------- */
 
-const capacidades: Record<string, unknown> = { db, sample, user, downloads };
+const capacidades: Record<string, unknown> = { db, sample, user, downloads, mcp };
 
 (window as unknown as { claude: unknown }).claude = {
   async use(nome: string) {

@@ -22,6 +22,7 @@ Esta primeira versão reproduz a página que rodava no claude.ai, sem funções 
 3. **Vercel**: importe este repositório. Em *Settings → Environment Variables* cadastre os valores de `.env.example`:
    - `ANTHROPIC_API_KEY`
    - `SUPABASE_URL` e `SUPABASE_ANON_KEY` (Supabase → Project Settings → API)
+   - `META_APP_ID` e `META_APP_SECRET` (app tipo Business em developers.facebook.com, com Facebook Login; em "URIs de redirecionamento do OAuth válidos" coloque o endereço do site com barra final, por exemplo `https://seu-site.vercel.app/`). Permissões: ads_management, ads_read, business_management, pages_show_list, pages_read_engagement, instagram_basic. Em modo desenvolvimento só testadores e administradores do app conseguem conectar.
 4. Faça o deploy. **Crie a sua conta primeiro**: ela vira a do dono. Não coloque chaves no código nem em conversas.
 
 ## Como funciona
