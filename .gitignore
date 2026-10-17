@@ -1,5 +1,4 @@
 node_modules/
-public/markoo-runtime.js
 .vercel/
 .env*
 !.env.example

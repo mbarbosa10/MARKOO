@@ -15,13 +15,30 @@ let supabase: SupabaseClient;
 let config: Config;
 let eu: Membro;
 const pronto = iniciar();
+pronto.catch(() => {});
+
+const aguardarCorpo = () =>
+  document.body ? Promise.resolve() : new Promise<void>((ok) => addEventListener("DOMContentLoaded", () => ok(), { once: true }));
 
 async function iniciar(): Promise<Session> {
+  try {
+    return await iniciarAcesso();
+  } catch (e) {
+    if (!(e instanceof ErroJaMostrado)) mostrarErro(`O MARKOO não conseguiu iniciar: ${e instanceof Error ? e.message : String(e)}`);
+    throw e;
+  }
+}
+
+class ErroJaMostrado extends Error {}
+
+async function iniciarAcesso(): Promise<Session> {
+  await aguardarCorpo();
   const r = await fetch("/api/config");
+  if (!r.ok) throw new Error(`o servidor não respondeu em /api/config (código ${r.status}). Confira o deploy na Vercel.`);
   config = await r.json();
   if (!config.supabaseUrl || !config.supabaseAnonKey) {
-    mostrarErro("O MARKOO ainda não está configurado: faltam SUPABASE_URL e SUPABASE_ANON_KEY na Vercel.");
-    throw new Error("sem configuração");
+    mostrarErro("O MARKOO ainda não está configurado: faltam SUPABASE_URL e SUPABASE_ANON_KEY na Vercel (marque também o ambiente Preview).");
+    throw new ErroJaMostrado("sem configuração");
   }
   supabase = createClient(config.supabaseUrl, config.supabaseAnonKey);
   let sessao = (await supabase.auth.getSession()).data.session;
