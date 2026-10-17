@@ -17,8 +17,9 @@ let eu: Membro;
 const pronto = iniciar();
 pronto.catch(() => {});
 
-const aguardarCorpo = () =>
-  document.body ? Promise.resolve() : new Promise<void>((ok) => addEventListener("DOMContentLoaded", () => ok(), { once: true }));
+function aguardarCorpo(): Promise<void> {
+  return document.body ? Promise.resolve() : new Promise<void>((ok) => addEventListener("DOMContentLoaded", () => ok(), { once: true }));
+}
 
 async function iniciar(): Promise<Session> {
   try {
