@@ -55,7 +55,11 @@ async function iniciarAcesso(): Promise<Session> {
     if (evento === "SIGNED_OUT") location.reload();
   });
   await salvarPerfil(sessao);
-  if (eu.papel === "dono") botaoEquipe();
+  const barra = document.createElement("div");
+  barra.style.cssText = "position:fixed;right:16px;bottom:16px;z-index:9000;display:flex;gap:8px";
+  document.body.appendChild(barra);
+  if (eu.papel === "dono") botaoEquipe(barra);
+  botaoSair(barra);
   return sessao;
 }
 
@@ -206,12 +210,23 @@ function telaEspera(m: Membro | null): Promise<void> {
 
 /* ---------------- Equipe (só para donos) ---------------- */
 
-function botaoEquipe() {
+const ESTILO_BOTAO = "font:600 13px Inter,system-ui,sans-serif;padding:8px 14px;border-radius:999px;border:1px solid #d4d4d8;background:#fff;color:#111;cursor:pointer;box-shadow:0 1px 4px rgba(0,0,0,.12)";
+
+function botaoSair(barra: HTMLElement) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.textContent = "Sair";
+  b.style.cssText = ESTILO_BOTAO;
+  barra.appendChild(b);
+  b.addEventListener("click", () => supabase.auth.signOut());
+}
+
+function botaoEquipe(barra: HTMLElement) {
   const b = document.createElement("button");
   b.type = "button";
   b.textContent = "Equipe";
-  b.style.cssText = "position:fixed;right:16px;bottom:16px;z-index:9000;font:600 13px Inter,system-ui,sans-serif;padding:8px 14px;border-radius:999px;border:1px solid #d4d4d8;background:#fff;color:#111;cursor:pointer;box-shadow:0 1px 4px rgba(0,0,0,.12)";
-  document.body.appendChild(b);
+  b.style.cssText = ESTILO_BOTAO;
+  barra.appendChild(b);
   const contar = async () => {
     const { count } = await supabase.from("membros").select("user_id", { count: "exact", head: true }).eq("aprovado", false);
     b.textContent = count ? `Equipe (${count} aguardando)` : "Equipe";
