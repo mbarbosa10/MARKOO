@@ -9,7 +9,7 @@ import { createClient, type Session, type SupabaseClient } from "@supabase/supab
 
 type Dados = Record<string, unknown>;
 type Config = { supabaseUrl: string; supabaseAnonKey: string };
-type Membro = { user_id: string; email: string; nome: string; papel: "dono" | "membro"; aprovado: boolean; criado_em: string };
+type Membro = { id: number; user_id: string; email: string; nome: string; whatsapp: string | null; papel: "dono" | "membro"; aprovado: boolean; criado_em: string };
 
 let supabase: SupabaseClient;
 let config: Config;
@@ -84,10 +84,11 @@ function pedirAcesso(): Promise<Session> {
   return new Promise((resolve) => {
     const caixa = abrirTela(`
       <h1>MARKOO</h1>
-      <div class="abas"><button type="button" data-aba="entrar" class="on">Entrar</button><button type="button" data-aba="criar">Criar conta</button></div>
+      <p class="sub"></p>
       <form>
-        <div class="campos" style="display:grid;gap:12px">
-          <label class="so-criar" hidden>Seu nome<input name="nome" autocomplete="name"></label>
+        <div style="display:grid;gap:12px">
+          <label class="so-criar" hidden>Nome completo<input name="nome" autocomplete="name" minlength="5"></label>
+          <label class="so-criar" hidden>WhatsApp (com DDD)<input name="whatsapp" type="tel" inputmode="tel" autocomplete="tel" placeholder="(63) 99999-9999"></label>
           <label>E-mail<input name="email" type="email" autocomplete="username" required></label>
           <label>Senha<input name="senha" type="password" autocomplete="current-password" minlength="6" required></label>
           <button type="submit">Entrar</button>
@@ -95,32 +96,42 @@ function pedirAcesso(): Promise<Session> {
           <div class="ok"></div>
         </div>
       </form>
-      <p class="dica">Quem cria a conta primeiro vira dono. Os demais entram depois que um dono aprovar.</p>`);
+      <button type="button" class="sec" data-troca>Criar conta</button>
+      <p class="dica"></p>`);
     const form = caixa.querySelector("form")!;
     const erro = caixa.querySelector<HTMLElement>(".erro")!;
     const ok = caixa.querySelector<HTMLElement>(".ok")!;
+    const sub = caixa.querySelector<HTMLElement>(".sub")!;
+    const dica = caixa.querySelector<HTMLElement>(".dica")!;
     const botao = form.querySelector<HTMLButtonElement>("button[type=submit]")!;
-    const nome = caixa.querySelector<HTMLElement>(".so-criar")!;
+    const troca = caixa.querySelector<HTMLButtonElement>("[data-troca]")!;
+    const camposCriar = caixa.querySelectorAll<HTMLElement>(".so-criar");
+    const nomeIn = form.querySelector<HTMLInputElement>("input[name=nome]")!;
+    const zapIn = form.querySelector<HTMLInputElement>("input[name=whatsapp]")!;
     const senha = form.querySelector<HTMLInputElement>("input[name=senha]")!;
     let modo: "entrar" | "criar" = "entrar";
-    caixa.querySelectorAll<HTMLButtonElement>("[data-aba]").forEach((b) =>
-      b.addEventListener("click", () => {
-        modo = b.dataset.aba as "entrar" | "criar";
-        caixa.querySelectorAll("[data-aba]").forEach((x) => x.classList.toggle("on", x === b));
-        nome.hidden = modo === "entrar";
-        botao.textContent = modo === "entrar" ? "Entrar" : "Criar conta";
-        senha.autocomplete = modo === "entrar" ? "current-password" : "new-password";
-        erro.textContent = ok.textContent = "";
-      }),
-    );
+    const mostrar = (m: "entrar" | "criar") => {
+      modo = m;
+      const criar = m === "criar";
+      camposCriar.forEach((c) => (c.hidden = !criar));
+      nomeIn.required = zapIn.required = criar;
+      sub.textContent = criar ? "Crie a sua conta." : "Entre com o seu e-mail e a sua senha.";
+      botao.textContent = criar ? "Criar conta" : "Entrar";
+      troca.textContent = criar ? "Já tenho conta" : "Criar conta";
+      dica.textContent = criar ? "Quem cria a conta primeiro vira dono. Os demais entram depois que um dono aprovar." : "";
+      senha.autocomplete = criar ? "new-password" : "current-password";
+      erro.textContent = ok.textContent = "";
+    };
+    mostrar("entrar");
+    troca.addEventListener("click", () => mostrar(modo === "entrar" ? "criar" : "entrar"));
     form.addEventListener("submit", async (ev) => {
       ev.preventDefault();
       const f = new FormData(form);
       const email = String(f.get("email") || "").trim();
       const password = String(f.get("senha") || "");
-      botao.disabled = true;
       erro.textContent = ok.textContent = "";
       if (modo === "entrar") {
+        botao.disabled = true;
         const { data, error } = await supabase.auth.signInWithPassword({ email, password });
         botao.disabled = false;
         if (error || !data.session) {
@@ -131,14 +142,26 @@ function pedirAcesso(): Promise<Session> {
         resolve(data.session);
         return;
       }
-      const { data, error } = await supabase.auth.signUp({ email, password, options: { data: { name: String(f.get("nome") || "").trim() } } });
+      const nome = String(f.get("nome") || "").trim().replace(/\s+/g, " ");
+      const whatsapp = String(f.get("whatsapp") || "").replace(/\D/g, "");
+      if (nome.split(" ").length < 2) {
+        erro.textContent = "Digite o nome completo, com sobrenome.";
+        return;
+      }
+      if (whatsapp.length < 10 || whatsapp.length > 13) {
+        erro.textContent = "Digite o WhatsApp com DDD, por exemplo (63) 99999-9999.";
+        return;
+      }
+      botao.disabled = true;
+      const { data, error } = await supabase.auth.signUp({ email, password, options: { data: { name: nome, whatsapp } } });
       botao.disabled = false;
       if (error) {
-        erro.textContent = /registered|already/i.test(error.message) ? "Este e-mail já tem conta. Use a aba Entrar." : `Não consegui criar a conta: ${error.message}`;
+        erro.textContent = /registered|already/i.test(error.message) ? "Este e-mail já tem conta. Toque em \"Já tenho conta\"." : `Não consegui criar a conta: ${error.message}`;
         return;
       }
       if (!data.session) {
-        ok.textContent = "Conta criada. Confirme o e-mail que enviamos e depois entre pela aba Entrar.";
+        mostrar("entrar");
+        ok.textContent = "Conta criada. Confirme o e-mail que enviamos e depois entre.";
         return;
       }
       caixa.remove();
@@ -205,7 +228,7 @@ async function painelEquipe(aoFechar: () => void) {
       quem.textContent = `${m.nome}${m.papel === "dono" ? " (dono)" : ""}`;
       const mail = document.createElement("div");
       mail.style.cssText = "color:#5b5b60;overflow:hidden;text-overflow:ellipsis";
-      mail.textContent = `${m.email} · ${m.aprovado ? "aprovado" : "aguardando"}`;
+      mail.textContent = `${m.email}${m.whatsapp ? ` · ${m.whatsapp}` : ""} · ${m.aprovado ? "aprovado" : "aguardando"}`;
       info.append(quem, mail);
       linha.appendChild(info);
       if (m.user_id !== eu.user_id) {
