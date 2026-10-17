@@ -20,6 +20,7 @@ create table if not exists public.membros (
   user_id   uuid primary key references auth.users(id) on delete cascade,
   email     text not null,
   nome      text not null,
+  whatsapp  text,
   papel     text not null default 'membro' check (papel in ('dono', 'membro')),
   aprovado  boolean not null default false,
   criado_em timestamptz not null default now()
@@ -46,9 +47,10 @@ declare primeiro boolean;
 begin
   perform pg_advisory_xact_lock(7001);
   primeiro := not exists (select 1 from public.membros);
-  insert into public.membros (user_id, email, nome, papel, aprovado)
+  insert into public.membros (user_id, email, nome, whatsapp, papel, aprovado)
   values (new.id, coalesce(new.email, ''),
           coalesce(nullif(new.raw_user_meta_data ->> 'name', ''), split_part(coalesce(new.email, ''), '@', 1)),
+          nullif(new.raw_user_meta_data ->> 'whatsapp', ''),
           case when primeiro then 'dono' else 'membro' end, primeiro);
   return new;
 end $$;
