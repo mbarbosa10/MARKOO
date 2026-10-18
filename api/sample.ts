@@ -80,5 +80,6 @@ function mensagemErro(e: unknown): string {
   if (e instanceof Anthropic.APIConnectionError) return "Não consegui falar com o agente. Tente de novo.";
   if (e instanceof Anthropic.APIError) return `O agente falhou (${e.status}). Tente de novo.`;
   console.error(e);
+  if (e instanceof Error && /authentication method|api.?key/i.test(e.message)) return "A chave da Claude API não está configurada na Vercel (ANTHROPIC_API_KEY).";
   return "O agente falhou. Tente de novo.";
 }
