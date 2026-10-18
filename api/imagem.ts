@@ -1,0 +1,66 @@
+// Gera imagens para posts de Instagram no serviço de imagens da OpenAI.
+// A chave fica só na variável de ambiente OPENAI_API_KEY da Vercel.
+import { usuarioDoPedido } from "./_auth.js";
+
+const MODELO = process.env.OPENAI_IMAGE_MODEL || "gpt-image-1";
+const TAMANHOS = { quadrado: "1024x1024", vertical: "1024x1536" } as const;
+type Formato = keyof typeof TAMANHOS;
+
+type Corpo = { prompt?: unknown; formato?: unknown; n?: unknown; referencia?: unknown };
+type RespostaOpenAI = { data?: { b64_json?: string }[]; error?: { message?: string; code?: string } };
+
+const falha = (mensagem: string, status: number) => Response.json({ error: mensagem }, { status });
+
+function mensagemErro(status: number, e?: RespostaOpenAI["error"]): string {
+  if (status === 401) return "A chave da OpenAI não está configurada ou é inválida.";
+  if (status === 429) return "Muitos pedidos à OpenAI agora, ou o saldo da conta acabou. Espere um pouco e tente de novo.";
+  if (e?.code === "moderation_blocked" || /safety|moderation/i.test(e?.message ?? "")) return "O serviço recusou este pedido por segurança. Reformule a ideia e tente de novo.";
+  return `A OpenAI não gerou a imagem (${status}). Tente de novo.`;
+}
+
+export async function POST(request: Request): Promise<Response> {
+  if (!(await usuarioDoPedido(request))) return falha("Faça login para gerar imagens.", 401);
+  const chave = process.env.OPENAI_API_KEY;
+  if (!chave) return falha("Falta OPENAI_API_KEY na Vercel.", 500);
+
+  let corpo: Corpo;
+  try {
+    corpo = await request.json();
+  } catch {
+    return falha("Pedido inválido.", 400);
+  }
+  const prompt = typeof corpo.prompt === "string" ? corpo.prompt.trim() : "";
+  if (!prompt) return falha("Descreva a imagem.", 400);
+  const formato: Formato = corpo.formato === "quadrado" ? "quadrado" : "vertical";
+  const n = Math.min(Math.max(Number(corpo.n) || 1, 1), 3);
+  const referencia = typeof corpo.referencia === "string" && corpo.referencia.startsWith("data:image/") ? corpo.referencia : null;
+
+  const opcoes = { model: MODELO, prompt, size: TAMANHOS[formato], n, quality: "medium", output_format: "jpeg", output_compression: 85 };
+  let r: Response;
+  try {
+    if (referencia) {
+      const [cabecalho, dados] = referencia.split(",", 2);
+      const tipo = /data:([^;]+)/.exec(cabecalho)?.[1] ?? "image/png";
+      const form = new FormData();
+      for (const [k, v] of Object.entries(opcoes)) form.append(k, String(v));
+      form.append("image[]", new Blob([Buffer.from(dados ?? "", "base64")], { type: tipo }), "logo.png");
+      r = await fetch("https://api.openai.com/v1/images/edits", { method: "POST", headers: { authorization: `Bearer ${chave}` }, body: form });
+    } else {
+      r = await fetch("https://api.openai.com/v1/images/generations", {
+        method: "POST",
+        headers: { authorization: `Bearer ${chave}`, "content-type": "application/json" },
+        body: JSON.stringify(opcoes),
+      });
+    }
+  } catch {
+    return falha("Não consegui falar com a OpenAI. Tente de novo.", 502);
+  }
+  const json = (await r.json().catch(() => ({}))) as RespostaOpenAI;
+  if (!r.ok) {
+    console.error("openai images", r.status, json.error);
+    return falha(mensagemErro(r.status, json.error), 502);
+  }
+  const imagens = (json.data ?? []).map((d) => d.b64_json).filter((b): b is string => !!b);
+  if (!imagens.length) return falha("A OpenAI não devolveu imagem. Tente de novo.", 502);
+  return Response.json({ imagens }, { headers: { "cache-control": "no-store" } });
+}

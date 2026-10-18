@@ -561,9 +561,47 @@ const downloads = {
   },
 };
 
+/* ---------------- imagens com IA e arquivos ---------------- */
+
+type OpcoesImagem = { prompt: string; formato: "quadrado" | "vertical"; n?: number; referencia?: string };
+
+const imagem = {
+  // Devolve as imagens como data URLs prontas para <img>.
+  async gerar(op: OpcoesImagem): Promise<string[]> {
+    await pronto;
+    const r = await fetch("/api/imagem", {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${await token()}` },
+      body: JSON.stringify(op),
+    });
+    const j = (await r.json().catch(() => ({}))) as { imagens?: string[]; error?: string };
+    if (!r.ok || !j.imagens) throw new Error(j.error || "Não consegui gerar a imagem. Tente de novo.");
+    return j.imagens.map((b) => `data:image/jpeg;base64,${b}`);
+  },
+};
+
+const storage = {
+  async enviar(caminho: string, blob: Blob): Promise<void> {
+    await pronto;
+    const { error } = await supabase.storage.from("imagens").upload(caminho, blob, { contentType: blob.type || "image/jpeg" });
+    if (error) throw new Error("Não consegui salvar a imagem.");
+  },
+  async url(caminho: string): Promise<string> {
+    await pronto;
+    const { data, error } = await supabase.storage.from("imagens").createSignedUrl(caminho, 3600);
+    if (error || !data) throw new Error("Não consegui abrir a imagem.");
+    return data.signedUrl;
+  },
+  async apagar(caminho: string): Promise<void> {
+    await pronto;
+    const { error } = await supabase.storage.from("imagens").remove([caminho]);
+    if (error) throw new Error("Não consegui excluir a imagem.");
+  },
+};
+
 /* ---------------- window.claude ---------------- */
 
-const capacidades: Record<string, unknown> = { db, sample, user, downloads };
+const capacidades: Record<string, unknown> = { db, sample, user, downloads, imagem, storage };
 
 (window as unknown as { claude: unknown }).claude = {
   async use(nome: string) {

@@ -68,3 +68,11 @@ create policy "membro le" on public.docs for select to authenticated using (publ
 create policy "membro escreve" on public.docs for insert to authenticated with check (public.eh_membro());
 create policy "membro altera" on public.docs for update to authenticated using (public.eh_membro()) with check (public.eh_membro());
 create policy "membro apaga" on public.docs for delete to authenticated using (public.eh_membro());
+
+-- Imagens geradas com IA (Social Mídia → Imagens IA): arquivos no bucket privado "imagens", só para membros aprovados.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('imagens', 'imagens', false, 5242880, array['image/jpeg','image/png','image/webp'])
+on conflict (id) do nothing;
+create policy "imagens: membro le" on storage.objects for select to authenticated using (bucket_id = 'imagens' and public.eh_membro());
+create policy "imagens: membro envia" on storage.objects for insert to authenticated with check (bucket_id = 'imagens' and public.eh_membro());
+create policy "imagens: membro apaga" on storage.objects for delete to authenticated using (bucket_id = 'imagens' and public.eh_membro());
