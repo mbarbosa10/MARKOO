@@ -2657,7 +2657,7 @@ $("#btnNew").addEventListener("click", () => novoPlano(false));
 /* ---------------- Social Mídia ---------------- */
 // Business Design: cadastro das empresas (marca, público, tom, cores, logo).
 // Cronogramas: o agente monta a estratégia e um post por data; a página desenha as artes em SVG e baixa em PNG.
-const soc = { empresas: [], memCronos: {}, form: null, empresaId: null, cronos: null, cronoId: null, postAberto: null, busy: null, erro: null, ajuste: {}, ajustando: null, excluir: null, excluirCrono: null, slide: {}, copiado: null, novo: null };
+const soc = { empresas: [], memCronos: {}, form: null, empresaId: null, cronos: null, cronoId: null, postAberto: null, busy: null, erro: null, ajuste: {}, ajustando: null, excluir: null, excluirCrono: null, slide: {}, copiado: null, novo: null, preenchendo: false, aviso: null };
 const FORMATOS = { feed: "Post", carrossel: "Carrossel", reels: "Reels", story: "Story" };
 const POST_ST = { ideia: "Ideia", aprovado: "Aprovado", agendado: "Agendado", publicado: "Publicado" };
 const FONTES = {
@@ -2905,7 +2905,8 @@ function viewEmpresas(){
     <div class="grid2">
       <div class="f"><span>Cores da marca <small>principal, apoio e destaque</small></span><div class="row" style="gap:10px">${[0, 1, 2].map(i => `<label class="cor"><input type="color" data-emp-cor="${i}" value="${esc(f.cores?.[i] || "#111111")}" aria-label="Cor ${i + 1}"><span class="mono">${esc(f.cores?.[i] || "")}</span></label>`).join("")}</div></div>
       <label class="f">Estilo de letra<select data-emp="fonte">${Object.entries(FONTES).map(([k, v]) => `<option value="${k}" ${f.fonte === k ? "selected" : ""}>${esc(v.nome)}</option>`).join("")}</select></label>
-      <div class="f"><span>Logo <small>PNG com fundo transparente fica melhor</small></span><div class="row" style="gap:10px">${f.logo ? `<img class="emp-logo lg" src="${esc(f.logo)}" alt="Logo atual"><button class="b sm ghost" type="button" data-soc="logo-tirar">Remover</button>` : ""}<label class="b sm">${f.logo ? "Trocar" : "Enviar logo"}<input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" data-emp-logo hidden></label></div></div>
+      <div class="f"><span>Logo <small>PNG com fundo transparente fica melhor</small></span><div class="row" style="gap:10px">${f.logo ? `<img class="emp-logo lg" src="${esc(f.logo)}" alt="Logo atual"><button class="b sm ghost" type="button" data-soc="logo-tirar">Remover</button>` : ""}<label class="b sm">${f.logo ? "Trocar" : "Enviar logo"}<input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" data-emp-logo hidden></label>${f.logo ? `<button class="b sm ghost" type="button" data-soc="cores-logo">Gerar cores da logo</button>` : ""}</div></div>
+      <div class="f full"><span>Brand system com IA <small>preenche tom de voz, público, diferenciais e o estilo de letra que estiverem vazios, usando o que já está cadastrado</small></span><div class="row" style="gap:10px;align-items:center"><button class="b sm" type="button" data-soc="brand-ia" ${soc.preenchendo ? "disabled" : ""}>${soc.preenchendo ? "Preenchendo…" : "Preencher brand system"}</button>${soc.aviso ? `<span class="muted s" role="status">${esc(soc.aviso)}</span>` : ""}</div></div>
       <div class="f" id="kitBox">${kitSelect()}</div>
       <label class="f">Posts por semana<select data-emp="postsSemana">${[1, 2, 3, 4, 5, 6, 7].map(n => `<option value="${n}" ${+f.postsSemana === n ? "selected" : ""}>${n}</option>`).join("")}</select></label>
       <div class="f full"><span>Formatos que a empresa usa</span><div class="row" style="gap:16px;flex-wrap:wrap">${Object.entries(FORMATOS).map(([k, v]) => `<label class="check"><input type="checkbox" data-emp-fmt="${k}" ${(f.formatos || []).includes(k) ? "checked" : ""}> ${v}</label>`).join("")}</div></div>
@@ -3107,6 +3108,50 @@ function viewCanva(p, e){
 }
 
 /* ---- Eventos ---- */
+/* Cores da logo: agrupa os pixels em baldes de cor e escolhe principal, apoio (clara) e destaque. */
+function paletaDaLogo(src){
+  return new Promise((ok, er) => { const img = new Image(); img.onerror = er; img.onload = () => {
+    const k = 72 / Math.max(img.width || 72, img.height || 72), w = Math.max(1, Math.round((img.width || 72) * k)), h = Math.max(1, Math.round((img.height || 72) * k));
+    const cv = document.createElement("canvas"); cv.width = w; cv.height = h; const cx = cv.getContext("2d"); cx.drawImage(img, 0, 0, w, h);
+    const d = cx.getImageData(0, 0, w, h).data, baldes = new Map();
+    for (let i = 0; i < d.length; i += 4) { if (d[i + 3] < 128) continue; const r = d[i], g = d[i + 1], b = d[i + 2], mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+      if (mn > 238) continue; /* fundo branco */
+      const ch = (r >> 4) << 8 | (g >> 4) << 4 | (b >> 4), o = baldes.get(ch) || { n: 0, r: 0, g: 0, b: 0, sat: mx ? (mx - mn) / mx : 0 }; o.n++; o.r += r; o.g += g; o.b += b; baldes.set(ch, o); }
+    const hex = o => "#" + [o.r, o.g, o.b].map(v => Math.round(v / o.n).toString(16).padStart(2, "0")).join("");
+    const cs = [...baldes.values()].map(o => ({ hex: hex(o), n: o.n, sat: o.sat })).sort((a, b) => b.n - a.n);
+    const dist = (a, b) => { const p = x => [1, 3, 5].map(i => parseInt(x.slice(i, i + 2), 16)); const [u, v] = [p(a), p(b)]; return Math.hypot(u[0] - v[0], u[1] - v[1], u[2] - v[2]); };
+    const colorida = cs.filter(c => c.sat > .28 && c.n > 2), base = colorida.length ? colorida : cs;
+    const principal = (base[0] || { hex: "#111111" }).hex;
+    const outra = base.find(c => dist(c.hex, principal) > 90);
+    const destaque = outra ? outra.hex : misturar(principal, lum(principal) > .3 ? "#000000" : "#ffffff", .45);
+    const apoio = misturar(principal, "#ffffff", .93);
+    ok([principal, apoio, destaque]);
+  }; img.src = src; });
+}
+async function coresDaLogo(){ const f = soc.form; if (!f?.logo) return; try { f.cores = await paletaDaLogo(f.logo); soc.aviso = "Cores geradas da logo. Ajuste se quiser."; } catch(e){ soc.aviso = "Não consegui ler as cores desta logo."; } }
+async function brandComIA(){
+  const f = soc.form; if (!f || soc.preenchendo) return;
+  if (!(f.nome || "").trim()) { soc.erro = "Informe o nome da empresa antes de preencher o brand system."; return render(); }
+  soc.preenchendo = true; soc.erro = null; soc.aviso = null; render();
+  try {
+    await ensureSample();
+    const vazios = EMP_CAMPOS.filter(([k]) => !(f[k] || "").trim() && k !== "nome").map(([k]) => k);
+    const dados = {}; for (const [k, l] of EMP_CAMPOS) if ((f[k] || "").trim()) dados[l] = f[k];
+    const r = await sample.json(`Você é diretor de marca de uma agência brasileira. Monte o brand system inicial da empresa abaixo a partir do que já está cadastrado.
+Preencha só estes campos (chaves do JSON): ${vazios.join(", ") || "(nenhum)"}; e sempre "fonte", escolhendo um de: moderna, classica, arredondada, conforme o segmento e o tom.
+Regras: português do Brasil, textos curtos e úteis (até 200 caracteres cada), coerentes com o segmento e a cidade. Não invente preços, números, prêmios, endereços, @ de Instagram nem telefones: para esses campos, deixe "". Em "evitar", liste só cuidados típicos do segmento (promessas de resultado em saúde, comparações indevidas etc.).
+Cores atuais da marca (principal, apoio, destaque): ${(f.cores || []).join(", ")}.
+
+EMPRESA:
+${JSON.stringify(dados, null, 2)}
+
+Responda só com JSON: {${[...vazios, "fonte"].map(k => `"${k}":""`).join(",")}}`, { modelTier: "default", cache: false });
+    let n = 0; for (const k of vazios) { const v = typeof r?.[k] === "string" ? r[k].trim() : ""; if (v && !["site", "instagram"].includes(k)) { f[k] = v; n++; } }
+    if (r?.fonte && FONTES[r.fonte]) f.fonte = r.fonte;
+    soc.aviso = n ? `${n} campo${n > 1 ? "s" : ""} preenchido${n > 1 ? "s" : ""}. Revise antes de salvar.` : "Os campos já estavam preenchidos. Só o estilo de letra foi sugerido.";
+  } catch(e){ console.warn(e); soc.erro = "O agente não conseguiu preencher agora. Tente de novo."; }
+  soc.preenchendo = false; render();
+}
 function lerLogo(file){
   return new Promise((ok, er) => { const r = new FileReader(); r.onerror = er; r.onload = () => { const img = new Image(); img.onerror = er; img.onload = () => { const k = Math.min(1, 360 / Math.max(img.width || 360, img.height || 360)); const cv = document.createElement("canvas"); cv.width = Math.max(1, Math.round((img.width || 360) * k)); cv.height = Math.max(1, Math.round((img.height || 360) * k)); cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height); ok(cv.toDataURL("image/png")); }; img.src = r.result; }; r.readAsDataURL(file); });
 }
@@ -3123,7 +3168,7 @@ document.addEventListener("change", async ev => {
   if (t.dataset.canvaFoto) canva.semFoto[t.dataset.canvaFoto] = !t.checked;
   if (t.dataset.emp && soc.form) { soc.form[t.dataset.emp] = t.dataset.emp === "postsSemana" ? +t.value : t.value; if (t.dataset.emp === "fonte" || t.dataset.emp === "nome") atualizarPrevia(); }
   if (t.dataset.empFmt && soc.form) { const s = new Set(soc.form.formatos || []); t.checked ? s.add(t.dataset.empFmt) : s.delete(t.dataset.empFmt); soc.form.formatos = Object.keys(FORMATOS).filter(k => s.has(k)); }
-  if (t.matches("[data-emp-logo]") && soc.form && t.files?.[0]) { try { soc.form.logo = await lerLogo(t.files[0]); soc.erro = null; } catch(e){ soc.erro = "Não consegui ler esta imagem. Use PNG, JPG ou WEBP."; } render(); }
+  if (t.matches("[data-emp-logo]") && soc.form && t.files?.[0]) { try { soc.form.logo = await lerLogo(t.files[0]); soc.erro = null; await coresDaLogo(); } catch(e){ soc.erro = "Não consegui ler esta imagem. Use PNG, JPG ou WEBP."; } render(); }
   if (t.matches("[data-soc-emp]")) { soc.empresaId = t.value; const e = empAtual(); soc.novo = { ...(soc.novo || {}), por: e?.postsSemana || 3 }; soc.erro = null; render(); await carregarCronos(); }
   if (t.matches("[data-soc-cfg]")) { soc.novo = { inicio: $("#sc_inicio")?.value, semanas: +$("#sc_semanas")?.value, por: +$("#sc_por")?.value, foco: $("#sc_foco")?.value || "" }; render(); }
   if (t.dataset.socStatus) { const c = cronoAtual(), p = c?.posts.find(x => x.id === t.dataset.socStatus); if (p) { p.status = t.value; try { await socStore.salvarCrono(c); } catch(e){ soc.erro = "Não consegui salvar o status."; } render(); } }
@@ -3131,13 +3176,15 @@ document.addEventListener("change", async ev => {
 document.addEventListener("click", async ev => {
   const t = ev.target.closest("[data-soc]"); if (!t) return;
   const a = t.dataset.soc, id = t.dataset.id;
-  if (a === "nova") { soc.form = empVazia(); soc.erro = null; render(); canvaKits(); return $("#empForm")?.scrollIntoView({ block: "start" }); }
+  if (a === "nova") { soc.form = empVazia(); soc.erro = null; soc.aviso = null; render(); canvaKits(); return $("#empForm")?.scrollIntoView({ block: "start" }); }
   if (a === "kits") return canvaKits(true);
   if (a === "kit-empresa") { const k = canva.kits?.find(x => x.id === id); if (!k) return; soc.form = { ...empVazia(), nome: k.nome, canvaKit: k.id, canvaKitNome: k.nome }; soc.erro = null; render(); return $("#empForm")?.scrollIntoView({ block: "start" }); }
   if (a === "canva") return criarNoCanva(id);
   if (a === "canva-png") return canvaPng(id);
-  if (a === "editar") { const e = soc.empresas.find(x => x.id === id); if (e) { soc.form = structuredClone(e); soc.erro = null; render(); canvaKits(); $("#empForm")?.scrollIntoView({ block: "start" }); } return; }
+  if (a === "editar") { const e = soc.empresas.find(x => x.id === id); if (e) { soc.form = structuredClone(e); soc.erro = null; soc.aviso = null; render(); canvaKits(); $("#empForm")?.scrollIntoView({ block: "start" }); } return; }
   if (a === "cancelar") { soc.form = null; soc.erro = null; return render(); }
+  if (a === "cores-logo") { await coresDaLogo(); return render(); }
+  if (a === "brand-ia") return brandComIA();
   if (a === "logo-tirar") { if (soc.form) soc.form.logo = ""; return render(); }
   if (a === "salvar") {
     const f = soc.form; if (!f) return;
