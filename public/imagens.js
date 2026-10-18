@@ -22,6 +22,7 @@
     usarLogo: true,
     gerando: null,
     erro: null,
+    aviso: null,
     opcoes: [],
     legenda: "",
     salvas: [],
@@ -112,15 +113,39 @@ Regras do prompt: em inglês, entre 80 e 150 palavras; descreva cena, estilo (fo
 Escreva também uma legenda curta em português do Brasil no tom de voz da marca, com 3 a 5 hashtags.
 
 Responda somente com JSON: {"prompt": "...", "legenda": "..."}`;
-    const r = await sample.json(pedido);
-    if (!r || typeof r.prompt !== "string" || !r.prompt.trim()) throw new Error("O agente não montou o pedido da imagem. Tente de novo.");
-    return { prompt: r.prompt.trim(), legenda: typeof r.legenda === "string" ? r.legenda.trim() : "" };
+    try {
+      const r = await sample.json(pedido);
+      if (!r || typeof r.prompt !== "string" || !r.prompt.trim()) throw new Error("O agente não montou o pedido da imagem.");
+      return { prompt: r.prompt.trim(), legenda: typeof r.legenda === "string" ? r.legenda.trim() : "" };
+    } catch (err) {
+      /* Sem o agente de texto, a imagem sai com um pedido montado aqui mesmo; só a legenda fica de fora. */
+      console.warn(err);
+      est.aviso = `Sem legenda sugerida: ${err instanceof Error ? err.message : "o agente não respondeu"}`;
+      return { prompt: promptLocal(e), legenda: "" };
+    }
+  }
+
+  function promptLocal(e) {
+    const vertical = est.formato === "vertical";
+    const [c1, c2, c3] = e.cores || [];
+    return [
+      `Instagram post image for ${e.nome || "a brand"}${e.segmento ? `, a ${e.segmento}` : ""}${e.cidade ? ` in ${e.cidade}, Brazil` : ""}.`,
+      `Subject: ${est.ideia}.`,
+      `Brand palette: ${[c1, c2, c3].filter(Boolean).join(", ")}; use these colors for background, objects and light.`,
+      e.tom ? `Mood: ${e.tom}.` : "",
+      e.publico ? `Audience: ${e.publico}.` : "",
+      vertical ? "Vertical 2:3 composition, main subject centered with safe margins on all edges." : "Square 1:1 composition.",
+      "Professional advertising look, natural lighting, clean area for breathing room.",
+      est.texto ? `Render this text exactly, spelled correctly: "${est.texto}".` : "No text, no letters, no logos, no watermark.",
+      e.evitar ? `Avoid: ${e.evitar}.` : "",
+    ].filter(Boolean).join(" ");
   }
 
   async function gerar() {
     const e = empresa();
     if (!e || !est.ideia.trim() || est.gerando) return;
     est.erro = null;
+    est.aviso = null;
     est.opcoes = [];
     est.legenda = "";
     try {
@@ -196,6 +221,7 @@ Responda somente com JSON: {"prompt": "...", "legenda": "..."}`;
     }</div>`;
     return `<div id="imgIA">${intro}
       ${est.erro ? `<div class="state-big bad" role="alert">${esc(est.erro)}</div>` : ""}
+      ${est.aviso ? `<p class="muted s" role="status">${esc(est.aviso)}</p>` : ""}
       <div class="panel stack">
         <div class="grid2">
           <label class="f">Empresa<select data-ia-campo="empresaId">${est.empresas.map((x) => `<option value="${esc(x.id)}" ${x.id === est.empresaId ? "selected" : ""}>${esc(x.nome || "Sem nome")}</option>`).join("")}</select></label>
