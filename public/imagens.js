@@ -86,59 +86,24 @@
     });
   }
 
-  function briefing(e) {
-    const linhas = [
-      ["Empresa", e.nome], ["Segmento", e.segmento], ["Cidade", e.cidade], ["Tom de voz", e.tom], ["Público", e.publico],
-      ["Produtos e serviços", e.produtos], ["Diferenciais", e.diferenciais], ["Objetivo nas redes", e.objetivos], ["Evitar", e.evitar],
-    ].filter(([, v]) => v);
-    const [c1, c2, c3] = e.cores || [];
-    linhas.push(["Cores da marca (hex)", `principal ${c1 || "-"}, apoio ${c2 || "-"}, destaque ${c3 || "-"}`]);
-    linhas.push(["Estilo de letra", FONTES[e.fonte] || FONTES.moderna]);
-    return linhas.map(([k, v]) => `${k}: ${v}`).join("\n");
-  }
-
-  async function montarPrompt(e) {
-    const { sample } = await capacidades();
-    const vertical = est.formato === "vertical";
-    const pedido = `Você cria o prompt para um gerador de imagens (gpt-image) que faz a imagem de um post de Instagram.
-
-MARCA:
-${briefing(e)}
-
-IDEIA DO POST: ${est.ideia}
-FORMATO: ${vertical ? "vertical 2:3, assunto principal centralizado com margem de segurança nas bordas (o Instagram recorta para 4:5 ou 9:16)" : "quadrado 1:1"}
-TEXTO NA IMAGEM: ${est.texto ? `renderizar exatamente, sem erros de ortografia: "${est.texto}"` : "nenhum"}
-
-Regras do prompt: em inglês, entre 80 e 150 palavras; descreva cena, estilo (fotografia ou ilustração coerente com o segmento), iluminação e composição; use a paleta da marca nos hex informados (fundo, objetos, luz); deixe uma área limpa para respiro; ${est.texto ? "descreva a tipografia do texto no estilo de letra da marca" : "escreva 'no text, no letters, no logos, no watermark'"}; não invente logos nem marcas; respeite o que a marca quer evitar.
-Escreva também uma legenda curta em português do Brasil no tom de voz da marca, com 3 a 5 hashtags.
-
-Responda somente com JSON: {"prompt": "...", "legenda": "..."}`;
-    try {
-      const r = await sample.json(pedido);
-      if (!r || typeof r.prompt !== "string" || !r.prompt.trim()) throw new Error("O agente não montou o pedido da imagem.");
-      return { prompt: r.prompt.trim(), legenda: typeof r.legenda === "string" ? r.legenda.trim() : "" };
-    } catch (err) {
-      /* Sem o agente de texto, a imagem sai com um pedido montado aqui mesmo; só a legenda fica de fora. */
-      console.warn(err);
-      est.aviso = `Sem legenda sugerida: ${err instanceof Error ? err.message : "o agente não respondeu"}`;
-      return { prompt: promptLocal(e), legenda: "" };
-    }
-  }
-
-  function promptLocal(e) {
+  /* O que o usuário preenche, mais os dados da marca, vai direto como prompt para a OpenAI (sem outro agente no meio). */
+  function montarPrompt(e) {
     const vertical = est.formato === "vertical";
     const [c1, c2, c3] = e.cores || [];
+    const marca = [
+      e.nome && `Empresa: ${e.nome}`, e.segmento && `Segmento: ${e.segmento}`, e.cidade && `Cidade: ${e.cidade}`,
+      e.tom && `Tom de voz: ${e.tom}`, e.publico && `Público: ${e.publico}`, e.produtos && `Produtos e serviços: ${e.produtos}`,
+      e.diferenciais && `Diferenciais: ${e.diferenciais}`,
+    ].filter(Boolean).join("\n");
     return [
-      `Instagram post image for ${e.nome || "a brand"}${e.segmento ? `, a ${e.segmento}` : ""}${e.cidade ? ` in ${e.cidade}, Brazil` : ""}.`,
-      `Subject: ${est.ideia}.`,
-      `Brand palette: ${[c1, c2, c3].filter(Boolean).join(", ")}; use these colors for background, objects and light.`,
-      e.tom ? `Mood: ${e.tom}.` : "",
-      e.publico ? `Audience: ${e.publico}.` : "",
-      vertical ? "Vertical 2:3 composition, main subject centered with safe margins on all edges." : "Square 1:1 composition.",
-      "Professional advertising look, natural lighting, clean area for breathing room.",
-      est.texto ? `Render this text exactly, spelled correctly: "${est.texto}".` : "No text, no letters, no logos, no watermark.",
-      e.evitar ? `Avoid: ${e.evitar}.` : "",
-    ].filter(Boolean).join(" ");
+      "Crie a imagem de um post de Instagram, com acabamento profissional de publicidade.",
+      `O QUE A IMAGEM MOSTRA (pedido do usuário):\n${est.ideia.trim()}`,
+      marca && `IDENTIDADE DA MARCA:\n${marca}`,
+      `Paleta da marca (use nas cores do fundo, dos objetos e da luz): principal ${c1 || "-"}, apoio ${c2 || "-"}, destaque ${c3 || "-"}.`,
+      vertical ? "Formato vertical 2:3: assunto principal centralizado, com margem de segurança em todas as bordas (o Instagram recorta para 4:5 ou 9:16)." : "Formato quadrado 1:1.",
+      est.texto ? `Texto dentro da imagem, escrito exatamente assim, sem erros de ortografia, em tipografia ${FONTES[e.fonte] || FONTES.moderna}: "${est.texto.trim()}".` : "Sem texto, sem letras, sem logotipos e sem marca d'água na imagem.",
+      e.evitar && `Evite: ${e.evitar}.`,
+    ].filter(Boolean).join("\n\n");
   }
 
   async function gerar() {
@@ -150,14 +115,13 @@ Responda somente com JSON: {"prompt": "...", "legenda": "..."}`;
     est.legenda = "";
     try {
       const { imagem } = await capacidades();
-      est.gerando = "Montando o pedido com a identidade da marca…";
+      est.gerando = "Preparando o pedido com a identidade da marca…";
       desenhar();
-      const { prompt, legenda } = await montarPrompt(e);
+      const prompt = montarPrompt(e);
       est.gerando = `Gerando ${est.qtd === 1 ? "a imagem" : est.qtd + " opções"}… leva até um minuto.`;
       desenhar();
       const referencia = est.usarLogo && e.logo ? await logoPequeno(e.logo) : null;
       est.opcoes = await imagem.gerar({ prompt, formato: est.formato, n: est.qtd, ...(referencia ? { referencia } : {}) });
-      est.legenda = legenda;
     } catch (err) {
       est.erro = err instanceof Error ? err.message : "Não consegui gerar a imagem.";
     }
