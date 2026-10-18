@@ -16,9 +16,10 @@
     empresas: null,
     empresaId: "",
     ideia: "",
-    texto: "",
-    cta: "",
     tipo: "auto",
+    fase: "ideia",
+    perguntas: [],
+    respostas: {},
     formato: "vertical",
     qtd: 2,
     usarLogo: true,
@@ -101,65 +102,144 @@
     aviso: { nome: "Comunicado / aviso rápido", layout: ["Fundo sólido na cor principal, o aviso em letras grandes e legíveis e um ícone simples de informação.", "Bloco claro com título do aviso, dois ou três itens curtos e um ícone temático."] },
   };
 
-  function variante() {
-    const usados = (est.salvas || []).filter((x) => (x.tipo || "auto") === est.tipo).length;
-    return usados % 2;
+  const FONTES_NOME = FONTES;
+
+  function blocoMarca(e) {
+    const [c1, c2, c3] = e.cores || [];
+    return [
+      e.nome && `Empresa: ${e.nome}`, e.segmento && `Segmento: ${e.segmento}`, e.cidade && `Cidade: ${e.cidade}`,
+      e.publico && `Público-alvo / ICP (quem compra, idade, dores e desejos): ${e.publico}`, e.tom && `Tom de voz / comunicação: ${e.tom}`,
+      e.produtos && `Produtos e serviços: ${e.produtos}`, e.diferenciais && `Diferenciais: ${e.diferenciais}`, e.objetivos && `Objetivo nas redes: ${e.objetivos}`,
+      e.evitar && `O que evitar: ${e.evitar}`,
+      `Paleta (hex): principal ${c1 || "-"}, apoio ${c2 || "-"}, destaque ${c3 || "-"}`,
+      `Estilo de letra: ${FONTES_NOME[e.fonte] || FONTES_NOME.moderna}`,
+    ].filter(Boolean).join("\n");
   }
 
-  /* Prompt montado aqui e enviado direto à OpenAI: a marca inteira define o estilo, o pedido do usuário define o conteúdo. */
-  function montarPrompt(e) {
+  const respostasTxt = () => est.perguntas.map((p) => `- ${p.pergunta} → ${(est.respostas[p.id] || "").trim() || "(sem resposta: use o melhor critério para a marca)"}`).join("\n");
+  const catalogoTipos = () => Object.entries(TIPOS).map(([k, t]) => `${k} (${t.nome}): ${t.layout.map((l, i) => `variação ${i}: ${l}`).join(" | ")}`).join("\n");
+  const usadosPorTipo = () => JSON.stringify((est.salvas || []).reduce((m, x) => { const k = x.tipo || "auto"; m[k] = (m[k] || 0) + 1; return m; }, {}));
+
+  function promptPerguntas(e) {
+    return `Você é diretor de arte e estrategista de social media de uma agência brasileira. O usuário pediu uma imagem de post para o Instagram da marca abaixo. Antes de gerar, faça perguntas críticas para a imagem sair específica, assertiva e profissional, nunca genérica.
+
+MARCA (cadastro do Business Design; já é conhecido, não pergunte o que está aqui):
+${blocoMarca(e)}
+
+PEDIDO DO USUÁRIO: "${est.ideia.trim()}"
+DATA DE HOJE: ${new Date().toLocaleDateString("pt-BR")}
+
+Regras:
+- De 3 a 5 perguntas, as mais decisivas para o resultado, em português do Brasil, curtas e diretas.
+- Cada pergunta traz de 3 a 5 respostas sugeridas, específicas para esta marca e para o ICP dela; o usuário pode escolher uma ou escrever outra.
+- Cubra o que mais muda a imagem: o objetivo do post e a mensagem ou oferta exata (condição, prazo; preço só se o usuário informar); quem aparece na imagem e em que cena (idade, relação entre as pessoas, ambiente, emoção); o texto que vai escrito na imagem e a chamada para ação, com as palavras exatas; o clima e o nível de sofisticação coerentes com o ICP; o que não pode aparecer.
+- Não pergunte cores, tom de voz, público nem segmento: já estão no cadastro. Não repita o que o pedido já respondeu.
+- Escolha também o tipo de post que melhor serve ao pedido, entre: ${Object.keys(TIPOS).join(", ")}.
+
+Responda somente com JSON: {"tipo":"oferta","perguntas":[{"id":"p1","pergunta":"...","opcoes":["...","..."]}]}`;
+  }
+
+  function promptFinal(e, comLogo) {
     const vertical = est.formato === "vertical";
-    const [c1, c2, c3] = e.cores || [];
-    const tipo = TIPOS[est.tipo] || TIPOS.auto;
-    const comLogo = !!(est.usarLogo && e.logo);
-    const marca = [
-      e.nome && `Empresa: ${e.nome}`, e.segmento && `Segmento: ${e.segmento}`, e.cidade && `Cidade: ${e.cidade}`,
-      e.publico && `Público-alvo (como ele pensa e fala): ${e.publico}`, e.tom && `Tom de voz: ${e.tom}`,
-      e.produtos && `Produtos e serviços: ${e.produtos}`, e.diferenciais && `Diferenciais: ${e.diferenciais}`, e.objetivos && `Objetivo nas redes: ${e.objetivos}`,
-    ].filter(Boolean).join("\n");
-    const texto = est.texto.trim();
-    const cta = est.cta.trim();
-    const textos = texto || cta
-      ? [
-          texto && `Texto principal, escrito exatamente assim: "${texto}"`,
-          cta && `Chamada para ação (botão ou faixa curta), escrita exatamente assim: "${cta}"`,
-        ].filter(Boolean).join("\n") + `\nTipografia ${FONTES[e.fonte] || FONTES.moderna}, com contraste forte entre o texto e o fundo, sem linha com uma palavra sozinha, sem erros de ortografia. Não escreva nenhum outro texto, número, telefone, preço ou endereço além dos acima.`
-      : "Sem texto, sem letras e sem números na imagem.";
+    return `Você é diretor de arte. Escreva o prompt final para o gerador de imagens da OpenAI (gpt-image) criar a arte de um post de Instagram da marca abaixo, com acabamento de agência de publicidade.
+
+MARCA:
+${blocoMarca(e)}
+
+PEDIDO DO USUÁRIO: "${est.ideia.trim()}"
+RESPOSTAS DO USUÁRIO ÀS PERGUNTAS:
+${respostasTxt()}
+
+TIPO DE POST SUGERIDO: ${est.tipo}
+ARRANJOS POR TIPO (use a variação que alterna com o histórico; posts salvos desta marca por tipo: ${usadosPorTipo()}; prefira a variação número = quantidade salva do tipo escolhido, módulo 2):
+${catalogoTipos()}
+FORMATO: ${vertical ? "vertical 2:3; o Instagram recorta para 4:5 e 9:16, então todo o conteúdo importante (assunto, texto, logo) fica na faixa central, com margem de segurança de pelo menos 8% em todas as bordas" : "quadrado 1:1, com margem de segurança de pelo menos 8% em todas as bordas"}
+LOGO: ${comLogo ? "há uma imagem de referência com o logo da marca; peça para reproduzi-lo fielmente, pequeno, num canto inferior, sem alterar formas nem cores" : "não há logo; peça para não inventar logotipo nem marca d'água"}
+
+Regras do prompt:
+- Escreva em inglês, de 150 a 250 palavras, em parágrafos curtos. Textos que aparecem na imagem ficam em português, entre aspas, exatamente como o usuário definiu nas respostas; se ele não definiu texto, a imagem não tem texto.
+- Deduza o estilo visual (fotografia ou ilustração, cena, luz, clima, sofisticação) do segmento, do tom, do ICP e das respostas, como um diretor de arte faria para esta marca; nada de cena genérica de banco de imagem: descreva pessoas, ambiente, gestos e objetos concretos.
+- Use a paleta da marca em hex para fundo, objetos, texto e luz; peça contraste forte entre texto e fundo, sem linha com uma palavra sozinha e sem erros de ortografia.
+- Inclua um elemento gráfico temático simples nas cores da marca, equilíbrio de respiro (sem vazio concentrado, sem elementos colados na borda, sem sobreposição entre texto e logo).
+- Nunca invente preço, telefone, endereço, nome ou número que o usuário não tenha informado; respeite o que a marca quer evitar.
+
+Responda somente com JSON: {"prompt":"..."}`;
+  }
+
+  /* Plano B sem o agente: pedido, respostas e marca viram o prompt direto. */
+  function promptLocal(e, comLogo) {
+    const vertical = est.formato === "vertical";
+    const respostas = est.perguntas.filter((p) => (est.respostas[p.id] || "").trim()).map((p) => `${p.pergunta} ${est.respostas[p.id].trim()}`).join("\n");
     return [
       "Crie a arte de um post de Instagram, com acabamento profissional de agência de publicidade, a partir da identidade visual da marca.",
       `O QUE O POST COMUNICA (pedido do usuário):\n${est.ideia.trim()}`,
-      `TIPO DE POST: ${tipo.nome}.\nARRANJO: ${tipo.layout[variante() % tipo.layout.length]}`,
-      marca && `IDENTIDADE DA MARCA:\n${marca}`,
-      `ESTILO VISUAL: deduza a linguagem visual (fotografia ou ilustração, tipo de cena, luz, clima, nível de sofisticação) do segmento, do tom de voz e do público acima, como um diretor de arte faria para esta marca, e mantenha tudo coerente entre si.`,
-      `PALETA DA MARCA (use nas cores do fundo, dos objetos, do texto e da luz): principal ${c1 || "-"}, apoio ${c2 || "-"}, destaque ${c3 || "-"}. Não use outras cores de destaque.`,
-      textos,
-      comLogo
-        ? "LOGO: a imagem de referência é o logo da marca. Reproduza-o fielmente, sem alterar formas nem cores, pequeno, num canto inferior, e use-o também como referência de estilo."
-        : "Não invente logotipos nem marca d'água.",
-      "Inclua um elemento gráfico temático simples (ícone ou ilustração discreta) coerente com o assunto, nas cores da marca.",
-      vertical
-        ? "FORMATO vertical 2:3: o Instagram recorta para 4:5 e 9:16, então mantenha todo o conteúdo importante (assunto, texto, logo) na faixa central, com margem de segurança de pelo menos 8% em todas as bordas e respiro entre os blocos."
-        : "FORMATO quadrado 1:1, com margem de segurança de pelo menos 8% em todas as bordas e respiro entre os blocos.",
-      "Equilibre o respiro: sem um vazio concentrado num só lugar, sem elementos colados na borda, sem sobreposição entre texto e logo.",
-      e.evitar && `EVITE: ${e.evitar}.`,
+      respostas && `DETALHES DADOS PELO USUÁRIO:\n${respostas}`,
+      `IDENTIDADE DA MARCA:\n${blocoMarca(e)}`,
+      "ESTILO VISUAL: deduza a linguagem visual (fotografia ou ilustração, cena, luz, clima, sofisticação) do segmento, do tom e do público, como um diretor de arte; cena concreta, nunca genérica. Use a paleta da marca em fundo, objetos, texto e luz.",
+      "Texto na imagem só se o usuário pediu, escrito exatamente como pediu, com contraste forte e sem erros; não invente preço, telefone nem endereço.",
+      comLogo ? "LOGO: a imagem de referência é o logo da marca; reproduza-o fielmente, pequeno, num canto inferior." : "Não invente logotipos nem marca d'água.",
+      vertical ? "FORMATO vertical 2:3: conteúdo importante na faixa central (o Instagram recorta para 4:5 e 9:16), margem de segurança de 8% nas bordas." : "FORMATO quadrado 1:1, margem de segurança de 8% nas bordas.",
     ].filter(Boolean).join("\n\n");
   }
 
-  async function gerar() {
+  async function continuar() {
     const e = empresa();
     if (!e || !est.ideia.trim() || est.gerando) return;
     est.erro = null;
     est.aviso = null;
     est.opcoes = [];
-    est.legenda = "";
+    est.gerando = "O agente está lendo a marca e preparando as perguntas…";
+    desenhar();
     try {
-      const { imagem } = await capacidades();
-      est.gerando = "Preparando o pedido com a identidade da marca…";
+      const { sample } = await capacidades();
+      const r = await sample.json(promptPerguntas(e));
+      const lista = (Array.isArray(r?.perguntas) ? r.perguntas : [])
+        .map((p, i) => ({ id: `p${i + 1}`, pergunta: String(p?.pergunta || "").trim(), opcoes: (Array.isArray(p?.opcoes) ? p.opcoes : []).map((o) => String(o).trim()).filter(Boolean).slice(0, 5) }))
+        .filter((p) => p.pergunta)
+        .slice(0, 5);
+      if (!lista.length) throw new Error("o agente não trouxe perguntas");
+      est.perguntas = lista;
+      est.respostas = {};
+      est.tipo = TIPOS[r?.tipo] ? r.tipo : "auto";
+      est.fase = "perguntas";
+      est.gerando = null;
       desenhar();
-      const prompt = montarPrompt(e);
+    } catch (err) {
+      console.warn(err);
+      est.perguntas = [];
+      est.respostas = {};
+      est.aviso = `O agente não conseguiu fazer as perguntas agora (${err instanceof Error ? err.message : "erro"}). Gerei direto com o que você escreveu.`;
+      est.gerando = null;
+      await gerarImagem();
+    }
+  }
+
+  async function gerarImagem() {
+    const e = empresa();
+    if (!e || !est.ideia.trim() || est.gerando) return;
+    est.erro = null;
+    est.opcoes = [];
+    try {
+      const { imagem, sample } = await capacidades();
+      const referencia = est.usarLogo && e.logo ? await logoPequeno(e.logo) : null;
+      est.gerando = "O agente está montando o pedido da imagem com tudo que você respondeu…";
+      desenhar();
+      let prompt = "";
+      if (est.perguntas.length) {
+        try {
+          const r = await sample.json(promptFinal(e, !!referencia));
+          prompt = typeof r?.prompt === "string" ? r.prompt.trim() : "";
+        } catch (err) {
+          console.warn(err);
+        }
+      }
+      if (!prompt) {
+        prompt = promptLocal(e, !!referencia);
+        if (est.perguntas.length) est.aviso = "O agente não montou o pedido; usei o que você escreveu e respondeu diretamente.";
+      }
+      est.pedido = prompt;
       est.gerando = `Gerando ${est.qtd === 1 ? "a imagem" : est.qtd + " opções"}… leva até um minuto.`;
       desenhar();
-      const referencia = est.usarLogo && e.logo ? await logoPequeno(e.logo) : null;
       est.opcoes = await imagem.gerar({ prompt, formato: est.formato, n: est.qtd, ...(referencia ? { referencia } : {}) });
     } catch (err) {
       est.erro = err instanceof Error ? err.message : "Não consegui gerar a imagem.";
@@ -208,6 +288,10 @@
     }
   }
 
+  function painelPerguntas() {
+    return `<div class="stack" style="gap:14px"><div><h3>Antes de gerar, algumas perguntas</h3><p class="muted s">O agente leu a marca e o público dela. Escolha uma sugestão ou escreva a sua; quanto mais específico, menos genérica fica a imagem.</p></div>${est.perguntas.map((p) => `<div class="f"><span>${esc(p.pergunta)}</span><div class="row" style="gap:8px;flex-wrap:wrap">${p.opcoes.map((o, i) => `<button class="b sm ${est.respostas[p.id] === o ? "primary" : "ghost"}" type="button" data-ia="opcao" data-p="${esc(p.id)}" data-o="${i}" aria-pressed="${est.respostas[p.id] === o}">${esc(o)}</button>`).join("")}</div><input data-ia-resp="${esc(p.id)}" value="${esc(est.respostas[p.id] || "")}" maxlength="200" placeholder="ou escreva a sua resposta" ${est.gerando ? "disabled" : ""}></div>`).join("")}</div>`;
+  }
+
   function html() {
     if (est.empresas === null) return `<div id="imgIA"><div class="state-big">Carregando…</div></div>`;
     const e = empresa();
@@ -229,15 +313,13 @@
         <div class="grid2">
           <label class="f">Empresa<select data-ia-campo="empresaId">${est.empresas.map((x) => `<option value="${esc(x.id)}" ${x.id === est.empresaId ? "selected" : ""}>${esc(x.nome || "Sem nome")}</option>`).join("")}</select></label>
           <div class="f"><span>Cores da marca</span><div class="row" style="gap:8px;align-items:center">${cores}<span class="muted s">${e.logo ? "com logo cadastrado" : "sem logo cadastrado"}</span></div></div>
-          <label class="f full">Ideia da imagem <small>o que o post mostra</small><textarea data-ia-campo="ideia" rows="3" placeholder="ex.: promoção de limpeza dental, paciente sorrindo, ambiente claro e acolhedor">${esc(est.ideia)}</textarea></label>
-          <label class="f full">Texto dentro da imagem <small>opcional; escrito exatamente assim</small><input data-ia-campo="texto" value="${esc(est.texto)}" maxlength="80" placeholder="ex.: Limpeza por R$ 99"></label>
-          <label class="f">Tipo de post<select data-ia-campo="tipo">${Object.entries(TIPOS).map(([k, v]) => `<option value="${k}" ${k === est.tipo ? "selected" : ""}>${esc(v.nome)}</option>`).join("")}</select></label>
-          <label class="f">Chamada para ação <small>opcional; ex.: Agende pelo WhatsApp</small><input data-ia-campo="cta" value="${esc(est.cta)}" maxlength="50"></label>
+          <label class="f full">Ideia <small>diga o que você precisa; o agente faz perguntas antes de gerar</small><textarea data-ia-campo="ideia" rows="3" ${est.fase === "perguntas" || est.gerando ? "disabled" : ""} placeholder="ex.: quero uma foto comemorativa de Dia dos Pais para a clínica">${esc(est.ideia)}</textarea></label>
           <label class="f">Formato<select data-ia-campo="formato">${Object.entries(FORMATOS).map(([k, v]) => `<option value="${k}" ${k === est.formato ? "selected" : ""}>${esc(v.nome)}</option>`).join("")}</select><small>${esc(FORMATOS[est.formato].dica)}</small></label>
           <label class="f">Quantas opções<select data-ia-campo="qtd">${[1, 2, 3].map((n) => `<option value="${n}" ${n === est.qtd ? "selected" : ""}>${n}</option>`).join("")}</select></label>
           ${e.logo ? `<label class="check full"><input type="checkbox" data-ia-campo="usarLogo" ${est.usarLogo ? "checked" : ""}> Usar o logo como referência de marca</label>` : ""}
         </div>
-        <div class="row" style="justify-content:flex-end;gap:12px;align-items:center">${est.gerando ? `<span class="muted" role="status">${esc(est.gerando)}</span>` : ""}<button class="b primary" type="button" data-ia="gerar" ${est.gerando || !est.ideia.trim() ? "disabled" : ""}>Gerar imagens</button></div>
+        ${est.fase === "perguntas" ? painelPerguntas() : ""}
+        <div class="row" style="justify-content:flex-end;gap:12px;align-items:center">${est.gerando ? `<span class="muted" role="status">${esc(est.gerando)}</span>` : ""}${est.fase === "perguntas" ? `<button class="b ghost" type="button" data-ia="voltar" ${est.gerando ? "disabled" : ""}>Voltar</button><button class="b primary" type="button" data-ia="gerar-final" ${est.gerando ? "disabled" : ""}>Gerar imagens</button>` : `<button class="b primary" type="button" data-ia="gerar" ${est.gerando || !est.ideia.trim() ? "disabled" : ""}>Continuar</button>`}</div>
       </div>
       ${opcoes}${salvas}</div>`;
   }
@@ -299,9 +381,11 @@
     new MutationObserver(() => { if (est.ativa && !document.getElementById("imgIA")) desenhar(); }).observe(main, { childList: true });
 
     main.addEventListener("input", (ev) => {
+      const r = ev.target.getAttribute?.("data-ia-resp");
+      if (est.ativa && r) { est.respostas[r] = ev.target.value; return; }
       const k = ev.target.getAttribute?.("data-ia-campo");
       if (!est.ativa || !k) return;
-      if (k === "ideia" || k === "texto" || k === "cta") {
+      if (k === "ideia") {
         est[k] = ev.target.value;
         const g = main.querySelector('[data-ia="gerar"]');
         if (g) g.disabled = !!est.gerando || !est.ideia.trim();
@@ -312,15 +396,17 @@
       if (!est.ativa || !k) return;
       if (k === "usarLogo") est.usarLogo = ev.target.checked;
       else if (k === "qtd") est.qtd = Number(ev.target.value) || 1;
-      else if (k === "tipo") est.tipo = TIPOS[ev.target.value] ? ev.target.value : "auto";
       else if (k === "formato") { est.formato = ev.target.value; desenhar(); }
-      else if (k === "empresaId") { est.empresaId = ev.target.value; est.opcoes = []; est.legenda = ""; est.erro = null; desenhar(); carregarSalvas(); }
+      else if (k === "empresaId") { est.empresaId = ev.target.value; est.opcoes = []; est.legenda = ""; est.erro = null; est.aviso = null; est.fase = "ideia"; est.perguntas = []; est.respostas = {}; desenhar(); carregarSalvas(); }
     });
     main.addEventListener("click", async (ev) => {
       const t = ev.target.closest?.("[data-ia]");
       if (!est.ativa || !t) return;
       const a = t.getAttribute("data-ia");
-      if (a === "gerar") gerar();
+      if (a === "gerar") continuar();
+      else if (a === "gerar-final") gerarImagem();
+      else if (a === "voltar") { est.fase = "ideia"; est.perguntas = []; est.respostas = {}; est.aviso = null; desenhar(); }
+      else if (a === "opcao") { const p = est.perguntas.find((x) => x.id === t.getAttribute("data-p")); const o = p?.opcoes[Number(t.getAttribute("data-o"))]; if (p && o) { est.respostas[p.id] = est.respostas[p.id] === o ? "" : o; desenhar(); } }
       else if (a === "salvar") salvar(Number(t.getAttribute("data-i")));
       else if (a === "baixar") baixar(est.opcoes[Number(t.getAttribute("data-i"))], `${(empresa()?.nome || "marca").toLowerCase().replace(/\W+/g, "-")}-${Date.now().toString(36)}.jpg`).catch(() => {});
       else if (a === "baixar-salva") { const u = est.urls[t.getAttribute("data-id")]; if (u) baixar(u, `${t.getAttribute("data-id")}.jpg`).catch(() => {}); }
