@@ -2,6 +2,11 @@
   "buildCommand": "npm run build",
   "outputDirectory": "public",
   "functions": {
-    "api/sample.ts": { "maxDuration": 300 }
+    "api/sample.ts": {
+      "maxDuration": 300
+    },
+    "api/imagem.ts": {
+      "maxDuration": 300
+    }
   }
 }
