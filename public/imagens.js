@@ -17,6 +17,8 @@
     empresaId: "",
     ideia: "",
     texto: "",
+    cta: "",
+    tipo: "auto",
     formato: "vertical",
     qtd: 2,
     usarLogo: true,
@@ -86,23 +88,60 @@
     });
   }
 
-  /* O que o usuário preenche, mais os dados da marca, vai direto como prompt para a OpenAI (sem outro agente no meio). */
+  /* Tipos de post (A a H) e duas variações de arranjo por tipo; a variação alterna conforme os posts já salvos do mesmo tipo. */
+  const TIPOS = {
+    auto: { nome: "Deixar a IA escolher pelo pedido", layout: ["Escolha o arranjo que melhor serve ao pedido, sem repetir um modelo genérico."] },
+    depoimento: { nome: "Depoimento / avaliação de cliente", layout: ["Aspas grandes decorativas na cor de destaque, a frase do cliente em destaque central e o nome da pessoa logo abaixo, em fonte menor.", "Cartão claro com a frase do cliente, estrelas de avaliação e o nome da pessoa no rodapé do cartão, sobre fundo na cor principal."] },
+    educativo: { nome: "Dica / conteúdo educativo", layout: ["Título curto e forte no alto, um ou dois pontos curtos logo abaixo e um ícone temático grande como elemento de arte.", "Faixa de tag no topo, título grande no centro e o ponto principal em um bloco de apoio na cor clara."] },
+    pergunta: { nome: "Pergunta para engajar", layout: ["A pergunta grande e centralizada, ocupando o espaço, com um elemento gráfico simples ao redor e fundo limpo.", "A pergunta em destaque sobre um bloco na cor principal, com ícone de comentário ou enquete discreto."] },
+    conquista: { nome: "Conquista / prova social com foto", layout: ["Foto real-looking de pessoa em momento de conquista ocupando a maior parte, com faixa de texto sólida sobre uma borda, sem cobrir o rosto.", "Foto de topo (sem sobreposição) e abaixo um bloco sólido na cor principal com o texto."] },
+    oferta: { nome: "Oferta / promoção", layout: ["O preço ou condição como protagonista, em fonte gigante na cor de destaque, com o nome do produto acima e o convite abaixo.", "Produto ou cena em destaque com selo circular de oferta na cor de destaque e texto de condição ao lado."] },
+    marco: { nome: "Marco numérico (anos, clientes)", layout: ["Número gigante como herói, seguido da frase curta no mesmo bloco de texto, fundo limpo na cor principal.", "Número gigante no centro rodeado por elementos gráficos discretos, com a frase de apoio logo abaixo."] },
+    data: { nome: "Data comemorativa / homenagem", layout: ["Ilustração ou cena alusiva à data, com a saudação em destaque e a marca discreta no rodapé.", "Composição de elementos da data nas cores da marca, saudação centralizada e margem generosa."] },
+    aviso: { nome: "Comunicado / aviso rápido", layout: ["Fundo sólido na cor principal, o aviso em letras grandes e legíveis e um ícone simples de informação.", "Bloco claro com título do aviso, dois ou três itens curtos e um ícone temático."] },
+  };
+
+  function variante() {
+    const usados = (est.salvas || []).filter((x) => (x.tipo || "auto") === est.tipo).length;
+    return usados % 2;
+  }
+
+  /* Prompt montado aqui e enviado direto à OpenAI: a marca inteira define o estilo, o pedido do usuário define o conteúdo. */
   function montarPrompt(e) {
     const vertical = est.formato === "vertical";
     const [c1, c2, c3] = e.cores || [];
+    const tipo = TIPOS[est.tipo] || TIPOS.auto;
+    const comLogo = !!(est.usarLogo && e.logo);
     const marca = [
       e.nome && `Empresa: ${e.nome}`, e.segmento && `Segmento: ${e.segmento}`, e.cidade && `Cidade: ${e.cidade}`,
-      e.tom && `Tom de voz: ${e.tom}`, e.publico && `Público: ${e.publico}`, e.produtos && `Produtos e serviços: ${e.produtos}`,
-      e.diferenciais && `Diferenciais: ${e.diferenciais}`,
+      e.publico && `Público-alvo (como ele pensa e fala): ${e.publico}`, e.tom && `Tom de voz: ${e.tom}`,
+      e.produtos && `Produtos e serviços: ${e.produtos}`, e.diferenciais && `Diferenciais: ${e.diferenciais}`, e.objetivos && `Objetivo nas redes: ${e.objetivos}`,
     ].filter(Boolean).join("\n");
+    const texto = est.texto.trim();
+    const cta = est.cta.trim();
+    const textos = texto || cta
+      ? [
+          texto && `Texto principal, escrito exatamente assim: "${texto}"`,
+          cta && `Chamada para ação (botão ou faixa curta), escrita exatamente assim: "${cta}"`,
+        ].filter(Boolean).join("\n") + `\nTipografia ${FONTES[e.fonte] || FONTES.moderna}, com contraste forte entre o texto e o fundo, sem linha com uma palavra sozinha, sem erros de ortografia. Não escreva nenhum outro texto, número, telefone, preço ou endereço além dos acima.`
+      : "Sem texto, sem letras e sem números na imagem.";
     return [
-      "Crie a imagem de um post de Instagram, com acabamento profissional de publicidade.",
-      `O QUE A IMAGEM MOSTRA (pedido do usuário):\n${est.ideia.trim()}`,
+      "Crie a arte de um post de Instagram, com acabamento profissional de agência de publicidade, a partir da identidade visual da marca.",
+      `O QUE O POST COMUNICA (pedido do usuário):\n${est.ideia.trim()}`,
+      `TIPO DE POST: ${tipo.nome}.\nARRANJO: ${tipo.layout[variante() % tipo.layout.length]}`,
       marca && `IDENTIDADE DA MARCA:\n${marca}`,
-      `Paleta da marca (use nas cores do fundo, dos objetos e da luz): principal ${c1 || "-"}, apoio ${c2 || "-"}, destaque ${c3 || "-"}.`,
-      vertical ? "Formato vertical 2:3: assunto principal centralizado, com margem de segurança em todas as bordas (o Instagram recorta para 4:5 ou 9:16)." : "Formato quadrado 1:1.",
-      est.texto ? `Texto dentro da imagem, escrito exatamente assim, sem erros de ortografia, em tipografia ${FONTES[e.fonte] || FONTES.moderna}: "${est.texto.trim()}".` : "Sem texto, sem letras, sem logotipos e sem marca d'água na imagem.",
-      e.evitar && `Evite: ${e.evitar}.`,
+      `ESTILO VISUAL: deduza a linguagem visual (fotografia ou ilustração, tipo de cena, luz, clima, nível de sofisticação) do segmento, do tom de voz e do público acima, como um diretor de arte faria para esta marca, e mantenha tudo coerente entre si.`,
+      `PALETA DA MARCA (use nas cores do fundo, dos objetos, do texto e da luz): principal ${c1 || "-"}, apoio ${c2 || "-"}, destaque ${c3 || "-"}. Não use outras cores de destaque.`,
+      textos,
+      comLogo
+        ? "LOGO: a imagem de referência é o logo da marca. Reproduza-o fielmente, sem alterar formas nem cores, pequeno, num canto inferior, e use-o também como referência de estilo."
+        : "Não invente logotipos nem marca d'água.",
+      "Inclua um elemento gráfico temático simples (ícone ou ilustração discreta) coerente com o assunto, nas cores da marca.",
+      vertical
+        ? "FORMATO vertical 2:3: o Instagram recorta para 4:5 e 9:16, então mantenha todo o conteúdo importante (assunto, texto, logo) na faixa central, com margem de segurança de pelo menos 8% em todas as bordas e respiro entre os blocos."
+        : "FORMATO quadrado 1:1, com margem de segurança de pelo menos 8% em todas as bordas e respiro entre os blocos.",
+      "Equilibre o respiro: sem um vazio concentrado num só lugar, sem elementos colados na borda, sem sobreposição entre texto e logo.",
+      e.evitar && `EVITE: ${e.evitar}.`,
     ].filter(Boolean).join("\n\n");
   }
 
@@ -139,7 +178,7 @@
       const blob = await (await fetch(src)).blob();
       const caminho = `${e.id}/${id}.jpg`;
       await storage.enviar(caminho, blob);
-      await db.doc(`empresas/${e.id}/imagens/${id}`).set({ id, empresaId: e.id, caminho, ideia: est.ideia, formato: est.formato, legenda: est.legenda, criadoEm: new Date().toISOString() });
+      await db.doc(`empresas/${e.id}/imagens/${id}`).set({ id, empresaId: e.id, caminho, ideia: est.ideia, tipo: est.tipo, formato: est.formato, legenda: est.legenda, criadoEm: new Date().toISOString() });
       est.opcoes[i] = null;
       est.opcoes = est.opcoes.filter(Boolean);
       await carregarSalvas();
@@ -192,6 +231,8 @@
           <div class="f"><span>Cores da marca</span><div class="row" style="gap:8px;align-items:center">${cores}<span class="muted s">${e.logo ? "com logo cadastrado" : "sem logo cadastrado"}</span></div></div>
           <label class="f full">Ideia da imagem <small>o que o post mostra</small><textarea data-ia-campo="ideia" rows="3" placeholder="ex.: promoção de limpeza dental, paciente sorrindo, ambiente claro e acolhedor">${esc(est.ideia)}</textarea></label>
           <label class="f full">Texto dentro da imagem <small>opcional; escrito exatamente assim</small><input data-ia-campo="texto" value="${esc(est.texto)}" maxlength="80" placeholder="ex.: Limpeza por R$ 99"></label>
+          <label class="f">Tipo de post<select data-ia-campo="tipo">${Object.entries(TIPOS).map(([k, v]) => `<option value="${k}" ${k === est.tipo ? "selected" : ""}>${esc(v.nome)}</option>`).join("")}</select></label>
+          <label class="f">Chamada para ação <small>opcional; ex.: Agende pelo WhatsApp</small><input data-ia-campo="cta" value="${esc(est.cta)}" maxlength="50"></label>
           <label class="f">Formato<select data-ia-campo="formato">${Object.entries(FORMATOS).map(([k, v]) => `<option value="${k}" ${k === est.formato ? "selected" : ""}>${esc(v.nome)}</option>`).join("")}</select><small>${esc(FORMATOS[est.formato].dica)}</small></label>
           <label class="f">Quantas opções<select data-ia-campo="qtd">${[1, 2, 3].map((n) => `<option value="${n}" ${n === est.qtd ? "selected" : ""}>${n}</option>`).join("")}</select></label>
           ${e.logo ? `<label class="check full"><input type="checkbox" data-ia-campo="usarLogo" ${est.usarLogo ? "checked" : ""}> Usar o logo como referência de marca</label>` : ""}
@@ -260,7 +301,7 @@
     main.addEventListener("input", (ev) => {
       const k = ev.target.getAttribute?.("data-ia-campo");
       if (!est.ativa || !k) return;
-      if (k === "ideia" || k === "texto") {
+      if (k === "ideia" || k === "texto" || k === "cta") {
         est[k] = ev.target.value;
         const g = main.querySelector('[data-ia="gerar"]');
         if (g) g.disabled = !!est.gerando || !est.ideia.trim();
@@ -271,6 +312,7 @@
       if (!est.ativa || !k) return;
       if (k === "usarLogo") est.usarLogo = ev.target.checked;
       else if (k === "qtd") est.qtd = Number(ev.target.value) || 1;
+      else if (k === "tipo") est.tipo = TIPOS[ev.target.value] ? ev.target.value : "auto";
       else if (k === "formato") { est.formato = ev.target.value; desenhar(); }
       else if (k === "empresaId") { est.empresaId = ev.target.value; est.opcoes = []; est.legenda = ""; est.erro = null; desenhar(); carregarSalvas(); }
     });
