@@ -16,7 +16,7 @@ export async function POST(request: Request): Promise<Response> {
   const usuario = await usuarioDoPedido(request);
   if (!usuario) return Response.json({ error: "Faça login para usar o agente." }, { status: 401 });
 
-  let corpo: { prompt?: unknown; tier?: unknown };
+  let corpo: { prompt?: unknown; tier?: unknown; imagem?: unknown };
   try {
     corpo = await request.json();
   } catch {
@@ -24,6 +24,8 @@ export async function POST(request: Request): Promise<Response> {
   }
   const prompt = typeof corpo.prompt === "string" ? corpo.prompt : "";
   if (!prompt.trim()) return Response.json({ error: "Prompt vazio." }, { status: 400 });
+  const foto = typeof corpo.imagem === "string" ? /^data:(image\/(?:png|jpeg|webp|gif));base64,([A-Za-z0-9+/=]+)$/.exec(corpo.imagem) : null;
+  if (typeof corpo.imagem === "string" && corpo.imagem && !foto) return Response.json({ error: "Imagem inválida. Use PNG, JPG ou WEBP." }, { status: 400 });
   const nivel: Nivel = corpo.tier === "complex" ? "complex" : "default";
 
   const enc = new TextEncoder();
@@ -40,7 +42,17 @@ export async function POST(request: Request): Promise<Response> {
           output_config: { effort: NIVEIS[nivel] },
           betas: ["server-side-fallback-2026-07-01"],
           fallbacks: "default",
-          messages: [{ role: "user", content: prompt }],
+          messages: [
+            {
+              role: "user",
+              content: foto
+                ? [
+                    { type: "image", source: { type: "base64", media_type: foto[1] as "image/png" | "image/jpeg" | "image/webp" | "image/gif", data: foto[2] } },
+                    { type: "text", text: prompt },
+                  ]
+                : prompt,
+            },
+          ],
         });
         for await (const ev of stream) {
           if (ev.type === "content_block_delta" && ev.delta.type === "text_delta") controller.enqueue(linha({ t: ev.delta.text }));
