@@ -463,13 +463,13 @@ const db = { doc, collection };
 
 /* ---------------- sample ---------------- */
 
-type OpcoesSample = { modelTier?: "default" | "complex"; cache?: boolean; onText?: (p: { text: string }) => void };
+type OpcoesSample = { modelTier?: "default" | "complex"; cache?: boolean; imagem?: string; onText?: (p: { text: string }) => void };
 
 async function gerarTexto(prompt: string, op: OpcoesSample = {}): Promise<string> {
   const r = await fetch("/api/sample", {
     method: "POST",
     headers: { "content-type": "application/json", authorization: `Bearer ${await token()}` },
-    body: JSON.stringify({ prompt, tier: op.modelTier || "default" }),
+    body: JSON.stringify({ prompt, tier: op.modelTier || "default", imagem: op.imagem }),
   });
   if (!r.ok || !r.body) {
     const corpo = await r.json().catch(() => ({}));

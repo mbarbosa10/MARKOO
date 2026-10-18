@@ -3128,7 +3128,22 @@ function paletaDaLogo(src){
     ok([principal, apoio, destaque]);
   }; img.src = src; });
 }
-async function coresDaLogo(){ const f = soc.form; if (!f?.logo) return; try { f.cores = await paletaDaLogo(f.logo); soc.aviso = "Cores geradas da logo. Ajuste se quiser."; } catch(e){ soc.aviso = "Não consegui ler as cores desta logo."; } }
+async function coresDaLogo(){
+  const f = soc.form; if (!f?.logo) return;
+  soc.aviso = "O agente está analisando a logo…"; render();
+  try {
+    await ensureSample();
+    const r = await sample.json(`Analise a logo anexada e defina a paleta da marca. Responda só com JSON: {"cores":["#principal","#apoio","#destaque"],"descricao":""}.
+"principal" é a cor mais marcante da logo (a que mais representa a marca, não o branco do fundo). "apoio" é uma cor clara ou neutra que combine, para fundos de arte (pode ser um tom bem claro da principal). "destaque" é uma segunda cor da logo, ou uma complementar que contraste bem, para botões e marcadores. Use hexadecimais de 6 dígitos, tirados da imagem sempre que possível. Em "descricao", uma frase sobre o estilo visual da logo.`, { modelTier: "default", cache: false, imagem: f.logo });
+    const cs = (Array.isArray(r?.cores) ? r.cores : []).map(c => String(c).trim().toLowerCase()).filter(c => /^#[0-9a-f]{6}$/.test(c));
+    if (cs.length < 3) throw new Error("paleta incompleta");
+    f.cores = cs.slice(0, 3); f.estiloLogo = String(r.descricao || "").slice(0, 200);
+    soc.aviso = "Cores geradas pela análise da logo. Ajuste se quiser.";
+  } catch(e){
+    console.warn(e);
+    try { f.cores = await paletaDaLogo(f.logo); soc.aviso = "Cores extraídas da logo (o agente não respondeu). Ajuste se quiser."; } catch(_){ soc.aviso = "Não consegui ler as cores desta logo."; }
+  }
+}
 async function brandComIA(){
   const f = soc.form; if (!f || soc.preenchendo) return;
   if (!(f.nome || "").trim()) { soc.erro = "Informe o nome da empresa antes de preencher o brand system."; return render(); }
@@ -3140,7 +3155,7 @@ async function brandComIA(){
     const r = await sample.json(`Você é diretor de marca de uma agência brasileira. Monte o brand system inicial da empresa abaixo a partir do que já está cadastrado.
 Preencha só estes campos (chaves do JSON): ${vazios.join(", ") || "(nenhum)"}; e sempre "fonte", escolhendo um de: moderna, classica, arredondada, conforme o segmento e o tom.
 Regras: português do Brasil, textos curtos e úteis (até 200 caracteres cada), coerentes com o segmento e a cidade. Não invente preços, números, prêmios, endereços, @ de Instagram nem telefones: para esses campos, deixe "". Em "evitar", liste só cuidados típicos do segmento (promessas de resultado em saúde, comparações indevidas etc.).
-Cores atuais da marca (principal, apoio, destaque): ${(f.cores || []).join(", ")}.
+Cores atuais da marca (principal, apoio, destaque): ${(f.cores || []).join(", ")}.${f.estiloLogo ? `\nEstilo visual da logo: ${f.estiloLogo}` : ""}
 
 EMPRESA:
 ${JSON.stringify(dados, null, 2)}
