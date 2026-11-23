@@ -470,6 +470,7 @@ body.em-chat main#main{padding:0;max-width:none;display:flex;flex-direction:colu
 .chat-erro{max-width:760px;margin:0 auto;padding:10px clamp(16px,4vw,40px);width:100%}
 /* ---- Mark, o mascote que passeia (public/mark-pet.js) ---- */
 .pet{position:fixed;left:0;top:0;width:84px;height:96px;z-index:40;cursor:pointer;will-change:transform;-webkit-tap-highlight-color:transparent;user-select:none}
+.pet.fora{display:none}
 .pet:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:12px}
 .pet-up{position:relative;width:100%;height:100%;transition:transform .25s ease;transform:translateY(0)}
 .pet.em-pe .pet-up{transform:translateY(calc(-1 * var(--sobe,10px)))}

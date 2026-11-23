@@ -1,4 +1,4 @@
-// Mark, o mascote: espia por cima da caixa de mensagem (ou da borda da tela), passeia de um lado para o outro,
+// Mark, o mascote: espia por cima da caixa de mensagem da conversa, passeia de um lado para o outro,
 // olha para o cursor, acena quando clicado e reage ao agente. Pode ser desligado no menu; respeita "reduzir movimento".
 (() => {
   "use strict";
@@ -98,9 +98,23 @@
   function acordar(silencio) { if (!dormindo) return; dormindo = false; el.classList.remove("dorme"); if (!silencio) { efeito("pula", 560); fala("Voltei! O que vamos fazer?", 2600); } }
   function atividade() { ultimaAtiv = Date.now(); if (dormindo) acordar(); }
 
+  // O Mark só fica ativo na conversa: ao mudar de módulo ele some e para tudo; ao voltar, reaparece.
+  const fora = () => el.classList.contains("fora");
+  function sincroniza() {
+    const deve = ligado && document.body.classList.contains("em-chat");
+    if (deve === !fora()) return;
+    if (!deve) {
+      parar(); calar(); pensando = false; ocupadoAte = 0; cliques = [];
+      el.classList.remove("pensa", "em-pe", "pula", "olha", "triste", "gira"); sprite("mark2.png");
+      el.classList.add("fora");
+    } else {
+      el.classList.remove("fora"); py = -200; ocupadoAte = Date.now() + 800; ultimaAtiv = Date.now(); reposiciona();
+    }
+  }
+
   // Ajusta a posição quando o layout muda (janela, caixa de mensagem que cresce, troca de tela).
   function reposiciona() {
-    if (andando) return;
+    if (andando || fora()) return;
     const f = piso(), x = Math.min(Math.max(px, f.x0), Math.max(f.x0, f.x1));
     up.style.setProperty("--sobe", f.sobe + "px");
     if (Math.abs(x - px) > 1 || Math.abs(f.y - py) > 1) pos(x, f.y, py < -100 ? 0 : 0.25, "ease-out");
@@ -109,7 +123,8 @@
   function ciclo() {
     clearTimeout(timerCiclo);
     let prox = 700;
-    if (ligado && !document.hidden) {
+    sincroniza();
+    if (ligado && !document.hidden && !fora()) {
       if (reduz.matches) prox = 1500;
       else if (!pensando && !dormindo && Date.now() >= ocupadoAte) {
         if (Date.now() - ultimaAtiv > 60000) dormir();
@@ -129,10 +144,10 @@
 
   // O que o resto da página pode pedir ao Mark.
   const api = {
-    oi(txt) { if (ligado) acena(txt); },
-    fala(txt, ms) { if (ligado) fala(txt, ms); },
+    oi(txt) { if (ligado && !fora()) acena(txt); },
+    fala(txt, ms) { if (ligado && !fora()) fala(txt, ms); },
     reage(tipo) {
-      if (!ligado) return;
+      if (!ligado || fora()) return;
       if (tipo === "pensa") { parar(); pensando = true; el.classList.add("pensa"); fala("Pensando…", 0); ocupadoAte = Infinity; return; }
       pensando = false; el.classList.remove("pensa"); ocupadoAte = 0;
       if (tipo === "ok") { efeito("pula", 560); fala("Pronto!", 2200); }
@@ -144,7 +159,7 @@
   window.markPet = api;
 
   function definir(v) {
-    ligado = !!v; el.hidden = !ligado; document.body.classList.toggle("mark-on", ligado);
+    ligado = !!v; el.hidden = !ligado; document.body.classList.toggle("mark-on", ligado); sincroniza();
     const b = $("#btnMark"); if (b) { b.setAttribute("aria-pressed", String(ligado)); b.title = ligado ? "Esconder o Mark" : "Chamar o Mark"; }
     try { localStorage.setItem("markoo.mark", ligado ? "1" : "0"); } catch {}
     if (ligado) { py = -200; reposiciona(); ciclo(); }
@@ -166,7 +181,7 @@
     addEventListener("keydown", atividade, { passive: true });
     addEventListener("resize", () => { if (!andando) reposiciona(); });
     document.addEventListener("visibilitychange", () => { if (!document.hidden) ciclo(); });
-    setInterval(() => { if (ligado && !document.hidden) reposiciona(); }, 350);
+    setInterval(() => { sincroniza(); if (ligado && !document.hidden) reposiciona(); }, 350);
     $("#btnMark")?.addEventListener("click", () => definir(!ligado));
     definir(ligado);
   }
