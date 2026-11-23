@@ -57,8 +57,9 @@ async function iniciarAcesso(): Promise<Session> {
   });
   await salvarPerfil(sessao);
   const barra = document.createElement("div");
-  barra.style.cssText = "position:fixed;right:16px;bottom:16px;z-index:9000;display:flex;gap:8px";
-  document.body.appendChild(barra);
+  const vaga = document.getElementById("userSlot");
+  barra.style.cssText = vaga ? "display:flex;gap:8px;flex-wrap:wrap" : "position:fixed;right:16px;bottom:16px;z-index:9000;display:flex;gap:8px";
+  (vaga || document.body).appendChild(barra);
   if (eu.papel === "dono") botaoEquipe(barra);
   botaoSair(barra);
   return sessao;
@@ -464,16 +465,19 @@ const db = { doc, collection };
 /* ---------------- sample ---------------- */
 
 type OpcoesSample = { modelTier?: "default" | "complex"; cache?: boolean; imagem?: string; onText?: (p: { text: string }) => void };
+type MensagemChat = { role: "user" | "assistant"; content: string };
 
-async function gerarTexto(prompt: string, op: OpcoesSample = {}): Promise<string> {
+const gerarTexto = (prompt: string, op: OpcoesSample = {}) => enviarAoAgente({ prompt, tier: op.modelTier || "default", imagem: op.imagem }, op);
+
+async function enviarAoAgente(corpo: Record<string, unknown>, op: OpcoesSample): Promise<string> {
   const r = await fetch("/api/sample", {
     method: "POST",
     headers: { "content-type": "application/json", authorization: `Bearer ${await token()}` },
-    body: JSON.stringify({ prompt, tier: op.modelTier || "default", imagem: op.imagem }),
+    body: JSON.stringify(corpo),
   });
   if (!r.ok || !r.body) {
-    const corpo = await r.json().catch(() => ({}));
-    throw new Error(corpo.error || `O agente falhou (${r.status}).`);
+    const erro = await r.json().catch(() => ({}));
+    throw new Error(erro.error || `O agente falhou (${r.status}).`);
   }
   const leitor = r.body.pipeThrough(new TextDecoderStream()).getReader();
   let texto = "";
@@ -515,6 +519,8 @@ function lerJson(texto: string): unknown {
 const sample = {
   text: (prompt: string, op?: OpcoesSample) => gerarTexto(prompt, op),
   json: async (prompt: string, op?: OpcoesSample) => lerJson(await gerarTexto(prompt, op)),
+  // Conversa do chat da Home: histórico completo (termina numa fala do usuário) e contexto opcional da agência.
+  chat: (mensagens: MensagemChat[], op: OpcoesSample & { contexto?: string } = {}) => enviarAoAgente({ mensagens, contexto: op.contexto || "" }, op),
 };
 
 /* ---------------- user ---------------- */
