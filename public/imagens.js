@@ -118,9 +118,9 @@
     ].filter(Boolean).join("\n");
   }
 
-  const respostasTxt = () => est.perguntas.map((p) => `- ${p.pergunta} → ${(est.respostas[p.id] || "").trim() || "(sem resposta: use o melhor critério para a marca)"}`).join("\n");
+  const respostasTxt = (s = est) => s.perguntas.map((p) => `- ${p.pergunta} → ${(s.respostas[p.id] || "").trim() || "(sem resposta: use o melhor critério para a marca)"}`).join("\n");
   const catalogoTipos = () => Object.entries(TIPOS).map(([k, t]) => `${k} (${t.nome}): ${t.layout.map((l, i) => `variação ${i}: ${l}`).join(" | ")}`).join("\n");
-  const usadosPorTipo = () => JSON.stringify((est.salvas || []).reduce((m, x) => { const k = x.tipo || "auto"; m[k] = (m[k] || 0) + 1; return m; }, {}));
+  const usadosPorTipo = (s = est) => JSON.stringify((s.salvas || []).reduce((m, x) => { const k = x.tipo || "auto"; m[k] = (m[k] || 0) + 1; return m; }, {}));
 
   function promptPerguntas(e) {
     return `Você é diretor de arte e estrategista de social media de uma agência brasileira. O usuário pediu uma imagem de post para o Instagram da marca abaixo. Antes de gerar, faça perguntas críticas para a imagem sair específica, assertiva e profissional, nunca genérica.
@@ -143,19 +143,19 @@ Responda somente com JSON: {"tipo":"oferta","perguntas":[{"id":"p1","pergunta":"
 
   const EVITAR = "cena de banco de imagens (aperto de mão, equipe sorrindo para a câmera em escritório genérico, laptop com café, joinha), pessoas perfeitas e plastificadas, gradientes neon aleatórios, ícones 3D flutuando sem sentido, excesso de elementos, texto além do definido, marca d'água, mãos ou dedos deformados, logotipo inventado";
 
-  function promptFinal(e, comLogo, n) {
-    const vertical = est.formato === "vertical";
+  function promptFinal(e, comLogo, n, s = est) {
+    const vertical = s.formato === "vertical";
     return `Você é diretor de arte sênior de uma agência brasileira de publicidade. Escreva ${n} prompt${n > 1 ? "s" : ""} para o gerador de imagens da OpenAI (gpt-image), ${n > 1 ? "cada um com um CONCEITO DIFERENTE" : "com um conceito forte"}, para o post de Instagram da marca abaixo. O resultado tem que parecer peça de campanha real, nunca imagem de banco de imagens.
 
 MARCA:
 ${blocoMarca(e)}
 
-PEDIDO DO USUÁRIO: "${est.ideia.trim()}"
+PEDIDO DO USUÁRIO: "${s.ideia.trim()}"
 RESPOSTAS DO USUÁRIO ÀS PERGUNTAS:
-${respostasTxt()}
+${respostasTxt(s)}
 
-TIPO DE POST SUGERIDO: ${est.tipo}
-ARRANJOS POR TIPO (alterne a variação com o histórico; posts salvos desta marca por tipo: ${usadosPorTipo()}; prefira a variação número = quantidade salva do tipo escolhido, módulo 2${n > 1 ? "; nas opções seguintes use arranjos diferentes" : ""}):
+TIPO DE POST SUGERIDO: ${s.tipo}
+ARRANJOS POR TIPO (alterne a variação com o histórico; posts salvos desta marca por tipo: ${usadosPorTipo(s)}; prefira a variação número = quantidade salva do tipo escolhido, módulo 2${n > 1 ? "; nas opções seguintes use arranjos diferentes" : ""}):
 ${catalogoTipos()}
 FORMATO: ${vertical ? "vertical 2:3; o Instagram recorta para 4:5 e 9:16, então todo o conteúdo importante (assunto, texto, logo) fica na faixa central, com margem de segurança de pelo menos 8% em todas as bordas" : "quadrado 1:1, com margem de segurança de pelo menos 8% em todas as bordas"}
 LOGO: ${comLogo ? "há uma imagem de referência com o logo da marca; peça para reproduzi-lo fielmente, pequeno, num canto inferior, sem alterar formas nem cores" : "não há logo; peça para não inventar logotipo nem marca d'água"}
@@ -177,12 +177,12 @@ Responda somente com JSON: {"ideias":[{"conceito":"...","prompt":"..."}]} com ex
   }
 
   /* Plano B sem o agente: pedido, respostas e marca viram o prompt direto. */
-  function promptLocal(e, comLogo) {
-    const vertical = est.formato === "vertical";
-    const respostas = est.perguntas.filter((p) => (est.respostas[p.id] || "").trim()).map((p) => `${p.pergunta} ${est.respostas[p.id].trim()}`).join("\n");
+  function promptLocal(e, comLogo, s = est) {
+    const vertical = s.formato === "vertical";
+    const respostas = s.perguntas.filter((p) => (s.respostas[p.id] || "").trim()).map((p) => `${p.pergunta} ${s.respostas[p.id].trim()}`).join("\n");
     return [
       "Crie a arte de um post de Instagram, com acabamento profissional de agência de publicidade, a partir da identidade visual da marca.",
-      `O QUE O POST COMUNICA (pedido do usuário):\n${est.ideia.trim()}`,
+      `O QUE O POST COMUNICA (pedido do usuário):\n${s.ideia.trim()}`,
       respostas && `DETALHES DADOS PELO USUÁRIO:\n${respostas}`,
       `IDENTIDADE DA MARCA:\n${blocoMarca(e)}`,
       "ESTILO VISUAL: deduza a linguagem visual (fotografia ou ilustração, cena, luz, clima, sofisticação) do segmento, do tom e do público, como um diretor de arte. Cena específica desta marca, com pessoas, ambiente, gestos e objetos concretos, lente e luz definidas; um único ponto focal; fotografia natural, sem pele plástica. Use a paleta da marca em fundo (60%), apoio (30%) e destaque (10%).",
@@ -437,6 +437,56 @@ Responda somente com JSON: {"ideias":[{"conceito":"...","prompt":"..."}]} com ex
       else if (a === "copiar") { try { await navigator.clipboard.writeText(est.legenda); t.textContent = "Copiada"; } catch { t.textContent = "Não consegui copiar"; } }
     });
   }
+
+  /* Uso pelo chat da Home: gera as imagens a partir de um pedido já conversado, sem passar pelas perguntas. */
+  const norm = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim();
+
+  async function empresasChat() {
+    if (!est.empresas) await carregarEmpresas();
+    return est.empresas;
+  }
+
+  async function gerarParaChat({ empresa: nome, pedido, qtd, formato }) {
+    const lista = await empresasChat();
+    const alvo = norm(nome);
+    const e = lista.find((x) => norm(x.nome) === alvo) || lista.find((x) => alvo && (norm(x.nome).includes(alvo) || alvo.includes(norm(x.nome))));
+    if (!e) throw new Error(lista.length ? `Não achei a empresa "${nome}" no Business Design. Cadastradas: ${lista.map((x) => x.nome).join(", ")}.` : "Não há empresas cadastradas no Business Design.");
+    const n = Math.min(3, Math.max(1, Math.round(Number(qtd)) || 2));
+    const s = { ideia: String(pedido || ""), tipo: "auto", perguntas: [], respostas: {}, formato: formato === "quadrado" ? "quadrado" : "vertical", salvas: [] };
+    if (!s.ideia.trim()) throw new Error("Faltou dizer o que o post deve comunicar.");
+    const { imagem, sample } = await capacidades();
+    const referencia = e.logo ? await logoPequeno(e.logo) : null;
+    let ideias = [];
+    try {
+      const r = await sample.json(promptFinal(e, !!referencia, n, s), { modelTier: "complex" });
+      ideias = (Array.isArray(r?.ideias) ? r.ideias : []).map((x) => ({ conceito: String(x?.conceito || "").trim(), prompt: String(x?.prompt || "").trim() })).filter((x) => x.prompt).slice(0, n);
+    } catch (err) {
+      console.warn(err);
+    }
+    const ref = referencia ? { referencia } : {};
+    const opcoes = [], conceitos = [];
+    if (ideias.length) {
+      const rs = await Promise.allSettled(ideias.map((x) => imagem.gerar({ prompt: x.prompt, formato: s.formato, n: 1, ...ref })));
+      rs.forEach((r, k) => { if (r.status === "fulfilled" && r.value[0]) { opcoes.push(r.value[0]); conceitos.push(ideias[k].conceito); } });
+      if (!opcoes.length) throw rs.find((r) => r.status === "rejected")?.reason || new Error("Não consegui gerar a imagem.");
+    } else {
+      const r = await imagem.gerar({ prompt: promptLocal(e, !!referencia, s), formato: s.formato, n, ...ref });
+      r.forEach((x) => { opcoes.push(x); conceitos.push(""); });
+    }
+    return { empresaId: e.id, empresa: e.nome, formato: s.formato, ideia: s.ideia, opcoes, conceitos };
+  }
+
+  async function salvarDoChat({ empresaId, src, ideia, conceito, formato }) {
+    const { db, storage } = await capacidades();
+    const id = novoId();
+    const blob = await (await fetch(src)).blob();
+    const caminho = `${empresaId}/${id}.jpg`;
+    await storage.enviar(caminho, blob);
+    await db.doc(`empresas/${empresaId}/imagens/${id}`).set({ id, empresaId, caminho, ideia: ideia || "", conceito: conceito || "", tipo: "auto", formato: formato || "vertical", legenda: "", criadoEm: new Date().toISOString() });
+    return id;
+  }
+
+  window.imagensIA = { gerarParaChat, salvarDoChat, empresas: empresasChat };
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", iniciar);
   else iniciar();
