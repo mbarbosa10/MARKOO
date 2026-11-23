@@ -6,6 +6,7 @@
 <link rel="icon" href="mark.png">
 <script src="markoo-runtime.js"></script>
 <script defer src="imagens.js"></script>
+<script defer src="mark-pet.js"></script>
 <script>addEventListener("load",function(){if(!window.claude){var d=document.createElement("div");d.style.cssText="position:fixed;inset:auto 16px 16px 16px;z-index:9999;padding:12px 16px;border-radius:8px;background:#fdecea;color:#b42318;font:14px Inter,system-ui,sans-serif";d.textContent="O MARKOO não carregou o arquivo markoo-runtime.js. Confira o deploy na Vercel.";document.body.appendChild(d)}})</script>
 <title>MARKOO</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -414,9 +415,10 @@ button.brand:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .rec-x:hover{color:var(--bad);background:var(--bad-soft)}
 .rec-x:focus-visible{outline:2px solid var(--accent)}
 .rec-vazio{padding:6px 12px;font-size:.85rem;color:var(--muted)}
-.user-slot{margin-top:auto;padding:12px 4px 2px;border-top:1px solid var(--line)}
+.user-slot{padding:12px 4px 2px;border-top:1px solid var(--line)}
 .wrap.mini .side-top{flex-direction:column;padding:2px 0 8px}
 .wrap.mini .brand .bt,.wrap.mini .rec,.wrap.mini .user-slot{display:none}
+.wrap.mini .mark-tog{justify-content:center;padding:10px 0}
 .wrap.mini .nova-conv{justify-content:center;padding:10px 0}
 .col{min-width:0;height:100dvh;overflow-y:auto;display:flex;flex-direction:column;position:relative}
 .col #banners{padding:0 clamp(16px,4vw,40px)}
@@ -466,6 +468,38 @@ body.em-chat main#main{padding:0;max-width:none;display:flex;flex-direction:colu
 .chat-base{padding:8px clamp(16px,4vw,40px) 12px;background:var(--bg)}
 .chat-nota{text-align:center;font-size:.76rem;margin:8px 0 0}
 .chat-erro{max-width:760px;margin:0 auto;padding:10px clamp(16px,4vw,40px);width:100%}
+/* ---- Mark, o mascote que passeia (public/mark-pet.js) ---- */
+.pet{position:fixed;left:0;top:0;width:84px;height:96px;z-index:40;cursor:pointer;will-change:transform;-webkit-tap-highlight-color:transparent;user-select:none}
+.pet:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:12px}
+.pet-up{position:relative;width:100%;height:100%;transition:transform .25s ease;transform:translateY(0)}
+.pet.em-pe .pet-up{transform:translateY(calc(-1 * var(--sobe,10px)))}
+.pet-flip{width:100%;height:100%;transform:scaleX(var(--f,1))}
+.pet-img{display:block;width:84px;height:96px;object-fit:contain;object-position:bottom;pointer-events:none;transform-origin:50% 100%}
+.pet.anda .pet-img{animation:petAnda .42s ease-in-out infinite}
+.pet.pensa .pet-img{animation:petAnda .3s ease-in-out infinite}
+.pet.pula .pet-img{animation:petPula .55s ease-out}
+.pet.olha .pet-img{animation:petOlha .9s ease-in-out}
+.pet.triste .pet-img{animation:petTriste .9s ease-in-out}
+.pet.gira .pet-flip{animation:petGira .8s ease-in-out}
+.pet.dorme .pet-img{transform:rotate(9deg) translateY(12px)}
+.pet.dorme .pet-up::before{content:"z z";position:absolute;top:2px;right:-4px;font:700 .8rem var(--f-body);color:var(--muted);animation:petZ 2.2s ease-in-out infinite}
+.pet-bubble{position:absolute;left:50%;bottom:calc(100% + 6px);transform:translateX(calc(-50% + var(--bx,0px)));width:max-content;max-width:min(230px,calc(100vw - 24px));padding:8px 12px;border:2px solid var(--ink);border-radius:14px;background:var(--panel);font-size:.82rem;line-height:1.35;text-align:left;box-shadow:3px 3px 0 var(--ink);pointer-events:none;animation:balao .25s ease-out both}
+.pet-bubble::after{content:"";position:absolute;left:calc(50% - var(--bx,0px));bottom:-8px;width:12px;height:12px;margin-left:-6px;background:var(--panel);border-right:2px solid var(--ink);border-bottom:2px solid var(--ink);transform:rotate(45deg)}
+@keyframes petAnda{0%,100%{transform:translateY(0) rotate(-3deg)}50%{transform:translateY(-4px) rotate(3deg)}}
+@keyframes petPula{0%{transform:translateY(0) scale(1.06,.92)}35%{transform:translateY(-22px) scale(.96,1.06)}70%{transform:translateY(0) scale(1.05,.94)}100%{transform:none}}
+@keyframes petOlha{0%,100%{transform:rotate(0)}30%{transform:rotate(-8deg)}70%{transform:rotate(7deg)}}
+@keyframes petTriste{0%,100%{transform:none}30%{transform:rotate(-7deg) translateY(4px)}60%{transform:rotate(5deg) translateY(3px)}}
+@keyframes petGira{to{transform:scaleX(var(--f,1)) rotate(360deg)}}
+@keyframes petZ{0%{opacity:0;transform:translateY(4px)}50%{opacity:1}100%{opacity:0;transform:translateY(-10px)}}
+@media (prefers-reduced-motion:reduce){.pet *{animation:none!important}.pet,.pet-up{transition:none!important}}
+.mark-canto{display:none}
+.chat-comp{position:relative;z-index:41}
+body.mark-on .chat-msgs{padding-bottom:76px}
+body.mark-on .chat-saud{margin-bottom:100px}
+.mark-tog{margin-top:auto}
+.mark-tog img{width:20px;height:20px;object-fit:contain;flex:none}
+.mark-tog[aria-pressed="false"] img{filter:grayscale(1);opacity:.55}
+.mark-tog + .user-slot{margin-top:6px}
 </style>
 </head>
 <body>
@@ -493,6 +527,7 @@ body.em-chat main#main{padding:0;max-width:none;display:flex;flex-direction:colu
       </div>
     </nav>
     <div class="rec" id="recentes"><div class="rec-t">Recentes</div><div class="rec-l" id="recList"></div></div>
+    <button class="nav-i mark-tog" id="btnMark" type="button" aria-pressed="true" title="Esconder o Mark"><img src="mark2.png" alt="" width="20" height="20"><span class="txt">Mark passeando</span></button>
     <div class="user-slot" id="userSlot"></div>
     <button id="btnGest" type="button" hidden></button>
   </aside>
@@ -2366,6 +2401,7 @@ function steps(){
 function render(){
   renderList();
   document.body.classList.toggle("em-chat", state.etapa === "home");
+  document.body.dataset.tela = state.etapa;
   const main = $("#main"); liveEl = null;
   if (state.magica) { main.innerHTML = `<div class="panel stack loading-brief magica" role="status" aria-live="polite"><div class="loader" aria-hidden="true"><span></span><span></span><span></span></div><h3>Nosso agente está fazendo a mágica</h3></div>`; return; }
   const head = `<div class="panel stack"><div class="row between"><div class="stack" style="gap:4px"><h2>${esc(state.atual?.titulo || "Novo plano de campanha")}</h2>${state.atual ? `<div class="row" style="gap:8px">${pill(STATUS,state.atual.status)}<span class="mono muted">${esc(state.atual.id)}</span>${state.versoes[0] ? `<span class="mono muted">v${state.versoes[0].versao} · ${esc(state.versoes[0].hash.slice(0,12))}</span>` : ""}</div>` : `<p class="muted">Descreva o negócio. O agente pergunta só o que faltar e monta o plano.</p>`}</div>${state.atual ? `<button class="b" type="button" data-act="historico">Histórico</button>` : ""}</div>${steps()}</div>`;
@@ -2679,7 +2715,7 @@ function viewHome(){
   const c = chat.atual, vazio = !c.msgs.length;
   const comp = `<form class="chat-comp" id="chatForm" autocomplete="off"><textarea id="chatTxt" rows="1" placeholder="${vazio ? "Como posso ajudar você hoje?" : "Responder…"}" aria-label="Mensagem para o agente">${esc(chat.texto)}</textarea><div class="chat-comp-b"><span class="muted chat-dica">Enter envia, Shift+Enter quebra a linha</span><button class="b chat-env" type="submit" id="chatEnv" aria-label="Enviar mensagem" ${c.busy ? "disabled" : ""}><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 16V4.5M5 9l5-4.5L15 9"/></svg></button></div></form>`;
   const erro = c.erro ? `<div class="chat-erro"><div class="state-big bad" role="alert">${esc(c.erro)}</div></div>` : "";
-  if (vazio) return `<div class="hc chat-vazio"><div class="chat-saud"><img class="chat-mark" src="mark.png" alt="" width="44" height="57"><h1>${chat.nome ? `Olá, ${esc(chat.nome)}. ` : ""}O que vamos criar hoje?</h1></div>${comp}<div class="chat-sug">${CHAT_SUG.map((x, i) => `<button class="b" type="button" data-chat="sug" data-i="${i}">${esc(x.t)}</button>`).join("")}</div>${erro}</div>`;
+  if (vazio) return `<div class="hc chat-vazio"><div class="chat-saud"><h1>${chat.nome ? `Olá, ${esc(chat.nome)}. ` : ""}O que vamos criar hoje?</h1></div>${comp}<div class="chat-sug">${CHAT_SUG.map((x, i) => `<button class="b" type="button" data-chat="sug" data-i="${i}">${esc(x.t)}</button>`).join("")}</div>${erro}</div>`;
   return `<div class="hc"><div class="chat-msgs" id="chatMsgs" role="log" aria-live="polite"><div class="chat-col">${c.msgs.map((m, i) => chatMsgHtml(m, i, i === c.msgs.length - 1, c.busy)).join("")}</div></div>${erro}<div class="chat-base">${comp}<p class="muted chat-nota">O Mark pode errar. Confira os dados antes de usar em uma campanha.</p></div></div>`;
 }
 function chatRolar(){ const el = $("#chatMsgs"); if (el) el.scrollTop = el.scrollHeight; }
@@ -2698,13 +2734,13 @@ async function chatEnviar(txt){
   if (!sample?.chat) { c.erro = "O agente não está disponível nesta visualização."; render(); return; }
   c.erro = null; chat.texto = ""; c.msgs.push({ role: "user", content: txt }, { role: "assistant", content: "" }); c.busy = true;
   if (!c.id) { c.id = novoId("chat"); c.criadoEm = nowIso(); c.titulo = txt.replace(/\s+/g, " ").slice(0, 48); }
-  render(); chatRolar();
+  render(); chatRolar(); window.markPet?.reage("pensa");
   try {
     const hist = c.msgs.slice(0, -1);
     c.msgs[c.msgs.length - 1].content = await sample.chat(hist, { contexto: chatContexto(), onText: ({ text }) => { c.msgs[c.msgs.length - 1].content = text; chatPinta(c); } });
-    c.busy = false; chatSalvar(c);
+    c.busy = false; chatSalvar(c); window.markPet?.reage("ok");
   } catch (e) {
-    console.warn(e); c.busy = false; c.erro = e?.message || "O agente falhou. Tente de novo.";
+    console.warn(e); c.busy = false; c.erro = e?.message || "O agente falhou. Tente de novo."; window.markPet?.reage("erro");
     c.msgs.splice(-2, 2); if (chat.atual === c) chat.texto = txt;
   }
   if (chat.atual === c && state.etapa === "home") render();
@@ -3459,7 +3495,7 @@ novoPlano(false);
   socOuvir();
   if (state.etapa === "inicio" && !state.atual) state.etapa = "home";
   chatOuvir(); chatListaPinta();
-  if (user?.profiles && me) user.profiles([me]).then(ps => { const n = String(ps?.[me]?.name || "").trim().split(/\s+/)[0]; if (n) { chat.nome = n; if (state.etapa === "home" && !chat.atual.msgs.length) render(); } }).catch(() => {});
+  if (user?.profiles && me) user.profiles([me]).then(ps => { const n = String(ps?.[me]?.name || "").trim().split(/\s+/)[0]; if (n) { chat.nome = n; if (state.etapa === "home" && !chat.atual.msgs.length) render(); try { if (!sessionStorage.getItem("markoo.oi")) { sessionStorage.setItem("markoo.oi", "1"); setTimeout(() => window.markPet?.oi(`Oi, ${n}! Eu sou o Mark.`), 900); } } catch {} } }).catch(() => {});
   render();
   if (mcp && !ini.contas) iniCarregarContas();
   resolveApprover();
