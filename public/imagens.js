@@ -27,6 +27,7 @@
     erro: null,
     aviso: null,
     opcoes: [],
+    conceitos: [],
     legenda: "",
     salvas: [],
     urls: {},
@@ -111,6 +112,7 @@
       e.publico && `Público-alvo / ICP (quem compra, idade, dores e desejos): ${e.publico}`, e.tom && `Tom de voz / comunicação: ${e.tom}`,
       e.produtos && `Produtos e serviços: ${e.produtos}`, e.diferenciais && `Diferenciais: ${e.diferenciais}`, e.objetivos && `Objetivo nas redes: ${e.objetivos}`,
       e.evitar && `O que evitar: ${e.evitar}`,
+      (e.instagram || e.site) && `Dados factuais (use só se o post pedir contato, exatamente como estão): ${[e.instagram && `Instagram ${e.instagram}`, e.site && `Site/WhatsApp ${e.site}`].filter(Boolean).join("; ")}`,
       `Paleta (hex): principal ${c1 || "-"}, apoio ${c2 || "-"}, destaque ${c3 || "-"}`,
       `Estilo de letra: ${FONTES_NOME[e.fonte] || FONTES_NOME.moderna}`,
     ].filter(Boolean).join("\n");
@@ -139,9 +141,11 @@ Regras:
 Responda somente com JSON: {"tipo":"oferta","perguntas":[{"id":"p1","pergunta":"...","opcoes":["...","..."]}]}`;
   }
 
-  function promptFinal(e, comLogo) {
+  const EVITAR = "cena de banco de imagens (aperto de mão, equipe sorrindo para a câmera em escritório genérico, laptop com café, joinha), pessoas perfeitas e plastificadas, gradientes neon aleatórios, ícones 3D flutuando sem sentido, excesso de elementos, texto além do definido, marca d'água, mãos ou dedos deformados, logotipo inventado";
+
+  function promptFinal(e, comLogo, n) {
     const vertical = est.formato === "vertical";
-    return `Você é diretor de arte. Escreva o prompt final para o gerador de imagens da OpenAI (gpt-image) criar a arte de um post de Instagram da marca abaixo, com acabamento de agência de publicidade.
+    return `Você é diretor de arte sênior de uma agência brasileira de publicidade. Escreva ${n} prompt${n > 1 ? "s" : ""} para o gerador de imagens da OpenAI (gpt-image), ${n > 1 ? "cada um com um CONCEITO DIFERENTE" : "com um conceito forte"}, para o post de Instagram da marca abaixo. O resultado tem que parecer peça de campanha real, nunca imagem de banco de imagens.
 
 MARCA:
 ${blocoMarca(e)}
@@ -151,19 +155,25 @@ RESPOSTAS DO USUÁRIO ÀS PERGUNTAS:
 ${respostasTxt()}
 
 TIPO DE POST SUGERIDO: ${est.tipo}
-ARRANJOS POR TIPO (use a variação que alterna com o histórico; posts salvos desta marca por tipo: ${usadosPorTipo()}; prefira a variação número = quantidade salva do tipo escolhido, módulo 2):
+ARRANJOS POR TIPO (alterne a variação com o histórico; posts salvos desta marca por tipo: ${usadosPorTipo()}; prefira a variação número = quantidade salva do tipo escolhido, módulo 2${n > 1 ? "; nas opções seguintes use arranjos diferentes" : ""}):
 ${catalogoTipos()}
 FORMATO: ${vertical ? "vertical 2:3; o Instagram recorta para 4:5 e 9:16, então todo o conteúdo importante (assunto, texto, logo) fica na faixa central, com margem de segurança de pelo menos 8% em todas as bordas" : "quadrado 1:1, com margem de segurança de pelo menos 8% em todas as bordas"}
 LOGO: ${comLogo ? "há uma imagem de referência com o logo da marca; peça para reproduzi-lo fielmente, pequeno, num canto inferior, sem alterar formas nem cores" : "não há logo; peça para não inventar logotipo nem marca d'água"}
 
-Regras do prompt:
-- Escreva em inglês, de 150 a 250 palavras, em parágrafos curtos. Textos que aparecem na imagem ficam em português, entre aspas, exatamente como o usuário definiu nas respostas; se ele não definiu texto, a imagem não tem texto.
-- Deduza o estilo visual (fotografia ou ilustração, cena, luz, clima, sofisticação) do segmento, do tom, do ICP e das respostas, como um diretor de arte faria para esta marca; nada de cena genérica de banco de imagem: descreva pessoas, ambiente, gestos e objetos concretos.
-- Use a paleta da marca em hex para fundo, objetos, texto e luz; peça contraste forte entre texto e fundo, sem linha com uma palavra sozinha e sem erros de ortografia.
-- Inclua um elemento gráfico temático simples nas cores da marca, equilíbrio de respiro (sem vazio concentrado, sem elementos colados na borda, sem sobreposição entre texto e logo).
-- Nunca invente preço, telefone, endereço, nome ou número que o usuário não tenha informado; respeite o que a marca quer evitar.
+Como pensar, nesta ordem:
+1. ÂNGULO. Que verdade específica desta marca (produto concreto, diferencial, cidade ou cultura local, dor ou desejo do público) torna este post só dela? ${n > 1 ? "Cada conceito parte de um ângulo diferente (o momento do cliente, o detalhe do produto, o bastidor, a emoção do resultado). " : ""}Se o conceito servisse a qualquer concorrente do segmento, descarte e refaça.
+2. TEXTO DA ARTE. Se o usuário definiu o texto nas respostas, use exatamente como está. Senão, escreva você, quando o tipo de post pedir texto: título de até 8 palavras no jeito que o público fala (como uma mensagem de WhatsApp), sem clichê de agência ("transforme", "descubra", "solução completa"); opcionalmente uma linha de apoio de até 12 palavras e um CTA curto. Português do Brasil com acentos corretos. Nunca invente preço, prazo, telefone, endereço, nome ou número que não esteja na marca ou nas respostas.
+3. CENA com especificidade de fotografia: quem aparece (idade aproximada, roupa, gesto, emoção, relação entre as pessoas), onde (ambiente típico do segmento e da cidade, com 3 detalhes e objetos reais), lente e enquadramento (ex.: 35 mm, plano médio, altura dos olhos, profundidade de campo rasa), luz (direção, hora do dia, temperatura) e texturas (pele e tecidos naturais, imperfeições reais). Use ilustração só se o segmento e o tom pedirem; então diga técnica e estilo.
+4. COR. Use a paleta em hex com função: fundo cerca de 60%, apoio 30%, destaque 10% (texto, selo, elemento gráfico). Contraste forte entre texto e fundo.
+5. COMPOSIÇÃO. Um único ponto focal, hierarquia clara (título, apoio, CTA, logo), alinhamento coerente, margem de segurança, respiro distribuído, nada colado na borda, sem sobreposição com o logo.
+6. ELEMENTO GRÁFICO. Um só, simples e temático, nas cores da marca (forma, ícone ou textura), integrado à composição.
 
-Responda somente com JSON: {"prompt":"..."}`;
+Evite: ${EVITAR}. Respeite também o que a marca quer evitar.
+
+Cada prompt: em inglês, de 120 a 220 palavras, em parágrafos curtos nesta ordem: cena e conceito; câmera e luz; paleta e composição; texto exato da imagem, em português, entre aspas (ou "no text in the image" se não houver texto); lista de "avoid".
+${n > 1 ? `Os ${n} conceitos devem ser claramente diferentes entre si em cena, enquadramento e arranjo.\n` : ""}Cada item traz também "conceito": uma frase curta em português, para explicar a ideia ao usuário.
+
+Responda somente com JSON: {"ideias":[{"conceito":"...","prompt":"..."}]} com exatamente ${n} item${n > 1 ? "s" : ""}.`;
   }
 
   /* Plano B sem o agente: pedido, respostas e marca viram o prompt direto. */
@@ -175,7 +185,8 @@ Responda somente com JSON: {"prompt":"..."}`;
       `O QUE O POST COMUNICA (pedido do usuário):\n${est.ideia.trim()}`,
       respostas && `DETALHES DADOS PELO USUÁRIO:\n${respostas}`,
       `IDENTIDADE DA MARCA:\n${blocoMarca(e)}`,
-      "ESTILO VISUAL: deduza a linguagem visual (fotografia ou ilustração, cena, luz, clima, sofisticação) do segmento, do tom e do público, como um diretor de arte; cena concreta, nunca genérica. Use a paleta da marca em fundo, objetos, texto e luz.",
+      "ESTILO VISUAL: deduza a linguagem visual (fotografia ou ilustração, cena, luz, clima, sofisticação) do segmento, do tom e do público, como um diretor de arte. Cena específica desta marca, com pessoas, ambiente, gestos e objetos concretos, lente e luz definidas; um único ponto focal; fotografia natural, sem pele plástica. Use a paleta da marca em fundo (60%), apoio (30%) e destaque (10%).",
+      `Evite: ${EVITAR}.`,
       "Texto na imagem só se o usuário pediu, escrito exatamente como pediu, com contraste forte e sem erros; não invente preço, telefone nem endereço.",
       comLogo ? "LOGO: a imagem de referência é o logo da marca; reproduza-o fielmente, pequeno, num canto inferior." : "Não invente logotipos nem marca d'água.",
       vertical ? "FORMATO vertical 2:3: conteúdo importante na faixa central (o Instagram recorta para 4:5 e 9:16), margem de segurança de 8% nas bordas." : "FORMATO quadrado 1:1, margem de segurança de 8% nas bordas.",
@@ -188,6 +199,7 @@ Responda somente com JSON: {"prompt":"..."}`;
     est.erro = null;
     est.aviso = null;
     est.opcoes = [];
+    est.conceitos = [];
     est.gerando = "O agente está lendo a marca e preparando as perguntas…";
     desenhar();
     try {
@@ -219,28 +231,39 @@ Responda somente com JSON: {"prompt":"..."}`;
     if (!e || !est.ideia.trim() || est.gerando) return;
     est.erro = null;
     est.opcoes = [];
+    est.conceitos = [];
     try {
       const { imagem, sample } = await capacidades();
       const referencia = est.usarLogo && e.logo ? await logoPequeno(e.logo) : null;
-      est.gerando = "O agente está montando o pedido da imagem com tudo que você respondeu…";
+      est.gerando = `O agente está criando ${est.qtd === 1 ? "o conceito" : est.qtd + " conceitos diferentes"} com tudo que você respondeu…`;
       desenhar();
-      let prompt = "";
+      let ideias = [];
       if (est.perguntas.length) {
         try {
-          const r = await sample.json(promptFinal(e, !!referencia));
-          prompt = typeof r?.prompt === "string" ? r.prompt.trim() : "";
+          const r = await sample.json(promptFinal(e, !!referencia, est.qtd), { modelTier: "complex" });
+          ideias = (Array.isArray(r?.ideias) ? r.ideias : []).map((x) => ({ conceito: String(x?.conceito || "").trim(), prompt: String(x?.prompt || "").trim() })).filter((x) => x.prompt).slice(0, est.qtd);
         } catch (err) {
           console.warn(err);
         }
       }
-      if (!prompt) {
-        prompt = promptLocal(e, !!referencia);
+      const doAgente = ideias.length > 0;
+      if (!doAgente) {
+        ideias = [{ conceito: "", prompt: promptLocal(e, !!referencia) }];
         if (est.perguntas.length) est.aviso = "O agente não montou o pedido; usei o que você escreveu e respondeu diretamente.";
       }
-      est.pedido = prompt;
+      est.pedido = ideias[0].prompt;
       est.gerando = `Gerando ${est.qtd === 1 ? "a imagem" : est.qtd + " opções"}… leva até um minuto.`;
       desenhar();
-      est.opcoes = await imagem.gerar({ prompt, formato: est.formato, n: est.qtd, ...(referencia ? { referencia } : {}) });
+      const ref = referencia ? { referencia } : {};
+      if (doAgente) {
+        // Um pedido por conceito: as opções saem realmente diferentes, não variações do mesmo prompt.
+        const rs = await Promise.allSettled(ideias.map((x) => imagem.gerar({ prompt: x.prompt, formato: est.formato, n: 1, ...ref })));
+        rs.forEach((r, k) => { if (r.status === "fulfilled" && r.value[0]) { est.opcoes.push(r.value[0]); est.conceitos.push(ideias[k].conceito); } });
+        if (!est.opcoes.length) throw rs.find((r) => r.status === "rejected")?.reason || new Error("Não consegui gerar a imagem.");
+        if (est.opcoes.length < ideias.length) est.aviso = "Algumas opções não saíram desta vez. As outras estão abaixo.";
+      } else {
+        est.opcoes = await imagem.gerar({ prompt: ideias[0].prompt, formato: est.formato, n: est.qtd, ...ref });
+      }
     } catch (err) {
       est.erro = err instanceof Error ? err.message : "Não consegui gerar a imagem.";
     }
@@ -258,9 +281,9 @@ Responda somente com JSON: {"prompt":"..."}`;
       const blob = await (await fetch(src)).blob();
       const caminho = `${e.id}/${id}.jpg`;
       await storage.enviar(caminho, blob);
-      await db.doc(`empresas/${e.id}/imagens/${id}`).set({ id, empresaId: e.id, caminho, ideia: est.ideia, tipo: est.tipo, formato: est.formato, legenda: est.legenda, criadoEm: new Date().toISOString() });
-      est.opcoes[i] = null;
-      est.opcoes = est.opcoes.filter(Boolean);
+      await db.doc(`empresas/${e.id}/imagens/${id}`).set({ id, empresaId: e.id, caminho, ideia: est.ideia, conceito: est.conceitos[i] || "", tipo: est.tipo, formato: est.formato, legenda: est.legenda, criadoEm: new Date().toISOString() });
+      est.opcoes.splice(i, 1);
+      est.conceitos.splice(i, 1);
       await carregarSalvas();
     } catch (err) {
       est.erro = err instanceof Error ? err.message : "Não consegui salvar a imagem.";
@@ -299,7 +322,7 @@ Responda somente com JSON: {"prompt":"..."}`;
     if (!est.empresas.length) return `<div id="imgIA">${intro}<div class="state-big">Cadastre uma empresa em Business Design para gerar imagens com a identidade dela.</div></div>`;
     const cores = (e.cores || []).map((c) => `<span title="${esc(c)}" style="display:inline-block;width:18px;height:18px;border-radius:50%;background:${esc(c)};border:1px solid rgba(0,0,0,.15)"></span>`).join("");
     const opcoes = est.opcoes.length
-      ? `<div class="panel stack"><h2>Opções geradas</h2><div class="emp-grid">${est.opcoes.map((src, i) => `<article class="emp-card"><img src="${esc(src)}" alt="Opção ${i + 1}" style="width:100%;border-radius:10px;display:block"><div class="row" style="gap:6px;flex-wrap:wrap"><button class="b sm primary" type="button" data-ia="salvar" data-i="${i}">Salvar na empresa</button><button class="b sm" type="button" data-ia="baixar" data-i="${i}">Baixar</button></div></article>`).join("")}</div>${est.legenda ? `<div class="stack" style="gap:6px"><strong>Legenda sugerida</strong><p style="white-space:pre-wrap;margin:0">${esc(est.legenda)}</p><div><button class="b sm" type="button" data-ia="copiar">Copiar legenda</button></div></div>` : ""}</div>`
+      ? `<div class="panel stack"><h2>Opções geradas</h2><div class="emp-grid">${est.opcoes.map((src, i) => `<article class="emp-card"><img src="${esc(src)}" alt="Opção ${i + 1}" style="width:100%;border-radius:10px;display:block">${est.conceitos[i] ? `<span class="muted s">${esc(est.conceitos[i])}</span>` : ""}<div class="row" style="gap:6px;flex-wrap:wrap"><button class="b sm primary" type="button" data-ia="salvar" data-i="${i}">Salvar na empresa</button><button class="b sm" type="button" data-ia="baixar" data-i="${i}">Baixar</button></div></article>`).join("")}</div>${est.legenda ? `<div class="stack" style="gap:6px"><strong>Legenda sugerida</strong><p style="white-space:pre-wrap;margin:0">${esc(est.legenda)}</p><div><button class="b sm" type="button" data-ia="copiar">Copiar legenda</button></div></div>` : ""}</div>`
       : "";
     const salvas = `<div class="panel stack"><h2>Imagens salvas de ${esc(e.nome || "esta empresa")}</h2>${
       est.carregandoSalvas ? `<p class="muted">Carregando…</p>`
@@ -397,7 +420,7 @@ Responda somente com JSON: {"prompt":"..."}`;
       if (k === "usarLogo") est.usarLogo = ev.target.checked;
       else if (k === "qtd") est.qtd = Number(ev.target.value) || 1;
       else if (k === "formato") { est.formato = ev.target.value; desenhar(); }
-      else if (k === "empresaId") { est.empresaId = ev.target.value; est.opcoes = []; est.legenda = ""; est.erro = null; est.aviso = null; est.fase = "ideia"; est.perguntas = []; est.respostas = {}; desenhar(); carregarSalvas(); }
+      else if (k === "empresaId") { est.empresaId = ev.target.value; est.opcoes = []; est.conceitos = []; est.legenda = ""; est.erro = null; est.aviso = null; est.fase = "ideia"; est.perguntas = []; est.respostas = {}; desenhar(); carregarSalvas(); }
     });
     main.addEventListener("click", async (ev) => {
       const t = ev.target.closest?.("[data-ia]");

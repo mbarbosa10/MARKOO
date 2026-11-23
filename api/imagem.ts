@@ -3,6 +3,8 @@
 import { usuarioDoPedido } from "./_auth.js";
 
 const MODELO = process.env.OPENAI_IMAGE_MODEL || "gpt-image-1";
+// "high" renderiza texto e detalhes melhor (e custa mais por imagem); use OPENAI_IMAGE_QUALITY=medium para economizar.
+const QUALIDADE = ["low", "medium", "high"].includes(process.env.OPENAI_IMAGE_QUALITY ?? "") ? process.env.OPENAI_IMAGE_QUALITY! : "high";
 const TAMANHOS = { quadrado: "1024x1024", vertical: "1024x1536" } as const;
 type Formato = keyof typeof TAMANHOS;
 
@@ -35,7 +37,7 @@ export async function POST(request: Request): Promise<Response> {
   const n = Math.min(Math.max(Number(corpo.n) || 1, 1), 3);
   const referencia = typeof corpo.referencia === "string" && corpo.referencia.startsWith("data:image/") ? corpo.referencia : null;
 
-  const opcoes = { model: MODELO, prompt, size: TAMANHOS[formato], n, quality: "medium", output_format: "jpeg", output_compression: 85 };
+  const opcoes = { model: MODELO, prompt, size: TAMANHOS[formato], n, quality: QUALIDADE, output_format: "jpeg", output_compression: 85 };
   let r: Response;
   try {
     if (referencia) {
