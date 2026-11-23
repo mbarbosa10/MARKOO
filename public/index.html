@@ -465,6 +465,13 @@ body.em-chat main#main{padding:0;max-width:none;display:flex;flex-direction:colu
 .m.a ul,.m.a ol{margin:0 0 .75em;padding-left:1.4em;display:flex;flex-direction:column;gap:4px}
 .m.a code{font-family:var(--f-mono);font-size:.86em;background:var(--soft);padding:1px 6px;border-radius:5px}
 .m.a .loader{padding:6px 0}
+.acao{margin-top:12px;border:1px solid var(--line, #e3e1da);border-radius:12px;padding:12px 14px;background:var(--soft);display:flex;flex-direction:column;gap:8px}
+.acao h4{margin:0;font-size:.95em}
+.acao dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:2px 10px;font-size:.9em}.acao dt{color:var(--muted, #777)}.acao dd{margin:0;overflow-wrap:anywhere}
+.acao .nota{font-size:.85em;color:var(--muted, #777)}
+.acao-bt{display:flex;flex-wrap:wrap;gap:8px}
+.acao-imgs{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.acao-img{display:flex;flex-direction:column;gap:6px;font-size:.82em}.acao-img img{width:100%;border-radius:8px;display:block}
 .chat-base{padding:8px clamp(16px,4vw,40px) 12px;background:var(--bg)}
 .chat-nota{text-align:center;font-size:.76rem;margin:8px 0 0}
 .chat-erro{max-width:760px;margin:0 auto;padding:10px clamp(16px,4vw,40px);width:100%}
@@ -2685,7 +2692,7 @@ document.addEventListener("click", ev => {
 function irHome(){ state.atual = null; state.versoes = []; state.erro = null; state.etapa = "home"; render(); }
 
 /* ---------------- Chat (Início): conversa com o agente, salva por usuário ---------------- */
-const chat = { atual: null, lista: [], nome: "", texto: "" };
+const chat = { atual: null, lista: [], nome: "", texto: "", planos: {} };
 const chatVazia = () => ({ id: null, titulo: "", msgs: [], criadoEm: null, erro: null, busy: false });
 chat.atual = chatVazia();
 const CHAT_SUG = [
@@ -2709,9 +2716,35 @@ function chatMd(t){
   }
   fecha(); return out.join("");
 }
+// O agente pode terminar a resposta com um bloco ```acao {json}``` propondo uma campanha ou criativos; a página mostra um cartão com botão.
+const chatTira = t => String(t || "").replace(/```acao[\s\S]*?```/g, "").replace(/```acao[\s\S]*$/, "").replace(/`{1,2}$/, "").trim();
+function chatAcaoLer(t){
+  const m = /```acao\s*([\s\S]*?)```/.exec(String(t || "")); if (!m) return null;
+  try { const a = JSON.parse(m[1].trim()); return a && (a.acao === "campanha" || a.acao === "criativos") ? a : null; } catch { return null; }
+}
+const ROT_BRIEF = { cliente: "Cliente", produto: "Produto", regiao: "Região", objetivoNegocio: "Objetivo", publico: "Público", destinos: "Destino" };
+function chatCartao(m, i){
+  const a = m.acao; if (!a) return "";
+  const bt = (op, txt, extra = "", cls = "b") => `<button class="${cls}" type="button" data-chat="acao" data-op="${op}" data-i="${i}" ${extra}>${txt}</button>`;
+  if (a.acao === "campanha") {
+    const b = a.briefing || {}, linhas = Object.entries(ROT_BRIEF).filter(([k]) => String(b[k] || "").trim()).map(([k, r]) => `<dt>${r}</dt><dd>${esc(String(b[k]).slice(0, 140))}</dd>`);
+    if (b.orcamentoValor) linhas.push(`<dt>Orçamento</dt><dd>R$ ${esc(b.orcamentoValor)} (${esc({ diario: "por dia", mensal: "por mês", total: "total" }[b.orcamentoTipo] || "por mês")})</dd>`);
+    const corpo = a.estado === "criando" ? `<div class="loader" role="status" aria-label="Criando o rascunho"><span></span><span></span><span></span></div>`
+      : a.estado === "criado" ? `<p class="nota">Rascunho salvo em Campanhas. Nada foi enviado ao Meta.</p><div class="acao-bt">${bt("campanha-abrir", "Abrir o rascunho", "", "b primary")}</div>`
+      : `${a.erro ? `<p class="nota" role="alert">${esc(a.erro)}</p>` : ""}<p class="nota">Fica salvo como rascunho em Campanhas. Nada vai ao Meta sem a sua aprovação.</p><div class="acao-bt">${bt("campanha-criar", "Criar rascunho da campanha", "", "b primary")}</div>`;
+    return `<div class="acao"><h4>Rascunho de campanha</h4>${linhas.length ? `<dl>${linhas.join("")}</dl>` : ""}${corpo}</div>`;
+  }
+  const dl = `<dl><dt>Empresa</dt><dd>${esc(a.empresa || "")}</dd><dt>Pedido</dt><dd>${esc(String(a.pedido || "").slice(0, 220))}</dd><dt>Formato</dt><dd>${a.formato === "quadrado" ? "Quadrado 1:1" : "Vertical (feed 4:5 e story)"} · ${Math.min(3, Math.max(1, Math.round(Number(a.qtd)) || 2))} opção(ões)</dd></dl>`;
+  if (a.estado === "gerando") return `<div class="acao"><h4>Criativos</h4>${dl}<div class="loader" role="status" aria-label="Gerando as imagens"><span></span><span></span><span></span></div><p class="nota">Gerando… leva até um minuto.</p></div>`;
+  const imgs = (m.imgs || []).map((x, k) => `<div class="acao-img"><img src="${esc(x.src)}" alt="Opção ${k + 1}">${x.conceito ? `<span>${esc(x.conceito)}</span>` : ""}<div class="acao-bt">${x.salva ? `<span class="nota">Salva na empresa</span>` : bt("criativos-salvar", "Salvar", `data-k="${k}"`)}${bt("criativos-baixar", "Baixar", `data-k="${k}"`)}</div></div>`).join("");
+  const erro = a.erro ? `<p class="nota" role="alert">${esc(a.erro)}</p>` : "";
+  if (imgs) return `<div class="acao"><h4>Criativos de ${esc(a.empresa || "")}</h4><div class="acao-imgs">${imgs}</div>${erro}<div class="acao-bt">${bt("criativos-gerar", "Gerar outras opções")}</div><p class="nota">Salvar guarda a imagem na empresa, em Social Mídia &gt; Imagens IA.</p></div>`;
+  return `<div class="acao"><h4>Criativos</h4>${dl}${erro}<div class="acao-bt">${bt("criativos-gerar", a.estado === "pronto" ? "Gerar de novo" : "Gerar criativos", "", "b primary")}</div></div>`;
+}
+const chatInterno = (m, i, ult, busy) => m.content ? chatMd(chatTira(m.content)) + chatCartao(m, i) : (busy && ult ? `<div class="loader" aria-label="O agente está respondendo" role="status"><span></span><span></span><span></span></div>` : "");
 const chatMsgHtml = (m, i, ult, busy) => m.role === "user"
   ? `<div class="m u">${esc(m.content)}</div>`
-  : `<div class="m a" data-i="${i}">${m.content ? chatMd(m.content) : (busy && ult ? `<div class="loader" aria-label="O agente está respondendo" role="status"><span></span><span></span><span></span></div>` : "")}</div>`;
+  : `<div class="m a" data-i="${i}">${chatInterno(m, i, ult, busy)}</div>`;
 function viewHome(){
   const c = chat.atual, vazio = !c.msgs.length;
   const comp = `<form class="chat-comp" id="chatForm" autocomplete="off"><textarea id="chatTxt" rows="1" placeholder="${vazio ? "Como posso ajudar você hoje?" : "Responder…"}" aria-label="Mensagem para o agente">${esc(chat.texto)}</textarea><div class="chat-comp-b"><span class="muted chat-dica">Enter envia, Shift+Enter quebra a linha</span><button class="b chat-env" type="submit" id="chatEnv" aria-label="Enviar mensagem" ${c.busy ? "disabled" : ""}><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 16V4.5M5 9l5-4.5L15 9"/></svg></button></div></form>`;
@@ -2727,7 +2760,7 @@ function chatPinta(c){
   if (chat.atual !== c || state.etapa !== "home") return;
   const el = $("#chatMsgs .m.a:last-child"); if (!el) return;
   const noFim = el.parentElement.parentElement.scrollHeight - el.parentElement.parentElement.scrollTop - el.parentElement.parentElement.clientHeight < 120;
-  el.innerHTML = chatMd(c.msgs[c.msgs.length - 1].content); if (noFim) chatRolar();
+  el.innerHTML = chatMd(chatTira(c.msgs[c.msgs.length - 1].content)); if (noFim) chatRolar();
 }
 async function chatEnviar(txt){
   txt = String(txt || "").trim(); const c = chat.atual;
@@ -2737,8 +2770,10 @@ async function chatEnviar(txt){
   if (!c.id) { c.id = novoId("chat"); c.criadoEm = nowIso(); c.titulo = txt.replace(/\s+/g, " ").slice(0, 48); }
   render(); chatRolar(); window.markPet?.reage("pensa");
   try {
-    const hist = c.msgs.slice(0, -1);
+    const hist = c.msgs.slice(0, -1).map(x => ({ role: x.role, content: x.content }));
     c.msgs[c.msgs.length - 1].content = await sample.chat(hist, { contexto: chatContexto(), onText: ({ text }) => { c.msgs[c.msgs.length - 1].content = text; chatPinta(c); } });
+    const ult = c.msgs[c.msgs.length - 1], prop = chatAcaoLer(ult.content);
+    if (prop) ult.acao = { ...prop, estado: "proposta" };
     c.busy = false; chatSalvar(c); window.markPet?.reage("ok");
   } catch (e) {
     console.warn(e); c.busy = false; c.erro = e?.message || "O agente falhou. Tente de novo."; window.markPet?.reage("erro");
@@ -2747,7 +2782,8 @@ async function chatEnviar(txt){
   if (chat.atual === c && state.etapa === "home") render();
 }
 async function chatSalvar(c){
-  const doc = { id: c.id, titulo: c.titulo, msgs: c.msgs, criadoEm: c.criadoEm, atualizadoEm: nowIso(), por: me };
+  const msgs = c.msgs.map(({ imgs, ...x }) => x.acao && ["gerando", "criando"].includes(x.acao.estado) ? { ...x, acao: { ...x.acao, estado: "proposta" } } : x);
+  const doc = { id: c.id, titulo: c.titulo, msgs, criadoEm: c.criadoEm, atualizadoEm: nowIso(), por: me };
   chat.lista = [doc, ...chat.lista.filter(x => x.id !== c.id)];
   chatListaPinta();
   if (db) { try { await db.doc("conversas/" + c.id).set(JSON.parse(JSON.stringify(doc))); } catch (e) { console.warn("conversa", e); } }
@@ -2772,6 +2808,57 @@ async function chatApagar(id){
   if (chat.atual.id === id) { chat.atual = chatVazia(); chat.texto = ""; if (state.etapa === "home") render(); }
   if (db) { try { await db.doc("conversas/" + id).delete(); } catch (e) { console.warn("apagar conversa", e); } }
 }
+// Repinta só a mensagem do agente que mudou (cartão de ação), sem tocar no campo de texto.
+function chatPintaMsg(i){
+  const m = chat.atual.msgs[i], el = document.querySelector(`#chatMsgs .m.a[data-i="${i}"]`);
+  if (m && el) el.innerHTML = chatInterno(m, i, false, false);
+}
+async function chatAcao(op, i, k){
+  const c = chat.atual, m = c.msgs[i]; if (!m?.acao) return;
+  const a = m.acao, fim = () => { chatPintaMsg(i); chatSalvar(c); };
+  if (op === "campanha-criar") {
+    if (a.estado === "criando" || a.estado === "criado") return;
+    a.estado = "criando"; a.erro = null; chatPintaMsg(i);
+    try {
+      const b = {}; for (const k2 of CAMPOS_BRIEF) b[k2] = String(a.briefing?.[k2] ?? "").trim().slice(0, 4000);
+      b.orcamentoTipo = ["diario", "mensal", "total"].includes(b.orcamentoTipo) ? b.orcamentoTipo : "mensal";
+      b.orcamentoValor = b.orcamentoValor.replace(/[^\d.,]/g, "");
+      if (!b.cliente) b.cliente = "Nova campanha";
+      const plano = { id: uid(), titulo: b.cliente, cliente: b.cliente, criadoEm: nowIso(), criadoPor: me, status: "rascunho", versaoAtual: 0, briefing: b, aprovacao: null, alvo: null, origem: "chat", conversaId: c.id || null };
+      await store.savePlano(plano);
+      await store.evento(plano.id, "rascunho criado pelo chat", "Briefing montado na conversa com o Mark. Nada foi enviado ao Meta.");
+      a.estado = "criado"; a.planoId = plano.id; chat.planos[plano.id] = plano;
+    } catch (e) { console.warn(e); a.estado = "proposta"; a.erro = "Não consegui salvar o rascunho: " + (e?.message || "erro") + "."; }
+    return fim();
+  }
+  if (op === "campanha-abrir") {
+    let p = chat.planos[a.planoId];
+    if (!p && db) { try { const sn = await db.doc("planos/" + a.planoId).get(); if (sn.exists) p = sn.data(); } catch (e) { console.warn(e); } }
+    if (!p) { a.erro = "Não encontrei o rascunho. Procure em Campanhas."; return fim(); }
+    return abrirPlano(p);
+  }
+  if (op === "criativos-gerar") {
+    if (a.estado === "gerando") return;
+    if (!window.imagensIA) { a.erro = "O gerador de imagens não carregou. Recarregue a página."; return fim(); }
+    a.estado = "gerando"; a.erro = null; chatPintaMsg(i); window.markPet?.reage("pensa");
+    try {
+      const r = await window.imagensIA.gerarParaChat(a);
+      m.imgs = r.opcoes.map((src, n) => ({ src, conceito: r.conceitos[n] || "", salva: false })); a.empresaId = r.empresaId; a.empresa = r.empresa; a.estado = "pronto"; a.formatoReal = r.formato;
+      window.markPet?.reage("ok");
+    } catch (e) { console.warn(e); a.estado = "proposta"; a.erro = e?.message || "Não consegui gerar as imagens."; window.markPet?.reage("erro"); }
+    return fim();
+  }
+  const img = m.imgs?.[k]; if (!img) return;
+  if (op === "criativos-salvar" && !img.salva) {
+    try { await window.imagensIA.salvarDoChat({ empresaId: a.empresaId, src: img.src, ideia: a.pedido, conceito: img.conceito, formato: a.formatoReal }); img.salva = true; a.erro = null; }
+    catch (e) { console.warn(e); a.erro = "Não consegui salvar: " + (e?.message || "erro") + "."; }
+    return fim();
+  }
+  if (op === "criativos-baixar") {
+    try { if (!downloads) throw new Error("sem downloads"); await downloads.save({ filename: `${String(a.empresa || "criativo").toLowerCase().replace(/\W+/g, "-")}-${k + 1}.jpg`, data: await (await fetch(img.src)).blob() }); }
+    catch (e) { console.warn(e); a.erro = "Não consegui baixar a imagem."; fim(); }
+  }
+}
 function menuAbrir(ab){ document.body.classList.toggle("menu", ab); $("#btnMenu")?.setAttribute("aria-expanded", String(ab)); if (ab) $("#btnFechaMenu")?.focus(); else if (!ab) $("#btnMenu")?.focus({ preventScroll: true }); }
 document.addEventListener("click", ev => {
   const t = ev.target.closest("[data-chat]");
@@ -2781,6 +2868,7 @@ document.addEventListener("click", ev => {
     else if (a === "voltar") irHome();
     else if (a === "abrir") chatAbrir(t.dataset.id);
     else if (a === "apagar") chatApagar(t.dataset.id);
+    else if (a === "acao") chatAcao(t.dataset.op, Number(t.dataset.i), Number(t.dataset.k));
     else if (a === "sug") {
       const x = CHAT_SUG[Number(t.dataset.i)];
       if (x?.ir) { novoPlano(false); ini.home = false; render(); if (mcp && !ini.contas && !ini.carregando) iniCarregarContas(); }
