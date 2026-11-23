@@ -470,6 +470,7 @@ body.em-chat main#main{padding:0;max-width:none;display:flex;flex-direction:colu
 .chat-erro{max-width:760px;margin:0 auto;padding:10px clamp(16px,4vw,40px);width:100%}
 /* ---- Mark, o mascote que passeia (public/mark-pet.js) ---- */
 .pet{position:fixed;left:0;top:0;width:84px;height:96px;z-index:40;cursor:pointer;will-change:transform;-webkit-tap-highlight-color:transparent;user-select:none}
+.pet.fora{display:none}
 .pet:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:12px}
 .pet-up{position:relative;width:100%;height:100%;transition:transform .25s ease;transform:translateY(0)}
 .pet.em-pe .pet-up{transform:translateY(calc(-1 * var(--sobe,10px)))}
@@ -2715,7 +2716,7 @@ function viewHome(){
   const c = chat.atual, vazio = !c.msgs.length;
   const comp = `<form class="chat-comp" id="chatForm" autocomplete="off"><textarea id="chatTxt" rows="1" placeholder="${vazio ? "Como posso ajudar você hoje?" : "Responder…"}" aria-label="Mensagem para o agente">${esc(chat.texto)}</textarea><div class="chat-comp-b"><span class="muted chat-dica">Enter envia, Shift+Enter quebra a linha</span><button class="b chat-env" type="submit" id="chatEnv" aria-label="Enviar mensagem" ${c.busy ? "disabled" : ""}><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 16V4.5M5 9l5-4.5L15 9"/></svg></button></div></form>`;
   const erro = c.erro ? `<div class="chat-erro"><div class="state-big bad" role="alert">${esc(c.erro)}</div></div>` : "";
-  if (vazio) return `<div class="hc chat-vazio"><div class="chat-saud"><h1>${chat.nome ? `Olá, ${esc(chat.nome)}. ` : ""}O que vamos criar hoje?</h1></div>${comp}<div class="chat-sug">${CHAT_SUG.map((x, i) => `<button class="b" type="button" data-chat="sug" data-i="${i}">${esc(x.t)}</button>`).join("")}</div>${erro}</div>`;
+  if (vazio) return `<div class="hc chat-vazio"><div class="chat-saud"><h1>${chat.nome ? `Olá, ${esc(chat.nome)}. ` : ""}Vamos montar sua campanha?</h1></div>${comp}<div class="chat-sug">${CHAT_SUG.map((x, i) => `<button class="b" type="button" data-chat="sug" data-i="${i}">${esc(x.t)}</button>`).join("")}</div>${erro}</div>`;
   return `<div class="hc"><div class="chat-msgs" id="chatMsgs" role="log" aria-live="polite"><div class="chat-col">${c.msgs.map((m, i) => chatMsgHtml(m, i, i === c.msgs.length - 1, c.busy)).join("")}</div></div>${erro}<div class="chat-base">${comp}<p class="muted chat-nota">O Mark pode errar. Confira os dados antes de usar em uma campanha.</p></div></div>`;
 }
 function chatRolar(){ const el = $("#chatMsgs"); if (el) el.scrollTop = el.scrollHeight; }
