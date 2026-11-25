@@ -1,9 +1,58 @@
-// Agente da página: recebe o prompt, chama a Claude API e devolve o texto em streaming (NDJSON).
-// A chave fica só na variável de ambiente ANTHROPIC_API_KEY da Vercel.
+// Agente da página: recebe o prompt, chama o modelo e devolve o texto em streaming (NDJSON).
+// Provedor: OpenAI quando existe OPENAI_API_KEY (modelo em OPENAI_AGENT_MODEL, padrão gpt-4.1); senão a Claude API
+// (ANTHROPIC_API_KEY). Para forçar um deles, defina AGENTE_PROVEDOR=openai ou anthropic. Chaves só na Vercel.
 import Anthropic from "@anthropic-ai/sdk";
 import { usuarioDoPedido } from "./_auth.js";
 
-const client = new Anthropic();
+const provedor = (): "openai" | "anthropic" => {
+  const p = (process.env.AGENTE_PROVEDOR || "").toLowerCase();
+  if (p === "openai" || p === "anthropic") return p;
+  return process.env.OPENAI_API_KEY ? "openai" : "anthropic";
+};
+let _client: Anthropic | null = null;
+const claude = () => (_client ||= new Anthropic());
+
+class ErroOpenAI extends Error {
+  constructor(public status: number, msg: string) { super(msg); }
+}
+
+type Foto = RegExpExecArray | null;
+
+// Chat Completions da OpenAI em streaming; devolve o motivo de término.
+async function streamOpenAI(sistema: string, conversa: MensagemChat[] | null, prompt: string, foto: Foto, saida: (t: string) => void): Promise<string> {
+  const chave = process.env.OPENAI_API_KEY;
+  if (!chave) throw new ErroOpenAI(401, "sem chave");
+  const mensagens: object[] = [{ role: "system", content: sistema }];
+  if (conversa) mensagens.push(...conversa);
+  else mensagens.push({ role: "user", content: foto ? [{ type: "image_url", image_url: { url: `data:${foto[1]};base64,${foto[2]}` } }, { type: "text", text: prompt }] : prompt });
+  const r = await fetch("https://api.openai.com/v1/chat/completions", {
+    method: "POST",
+    headers: { authorization: `Bearer ${chave}`, "content-type": "application/json" },
+    body: JSON.stringify({ model: process.env.OPENAI_AGENT_MODEL || "gpt-4.1", messages: mensagens, stream: true, max_completion_tokens: 32000 }),
+  });
+  if (!r.ok || !r.body) throw new ErroOpenAI(r.status, (await r.text().catch(() => "")).slice(0, 300));
+  const leitor = r.body.getReader(), dec = new TextDecoder();
+  let resto = "", fim = "stop";
+  for (;;) {
+    const { done, value } = await leitor.read();
+    if (done) break;
+    resto += dec.decode(value, { stream: true });
+    let i: number;
+    while ((i = resto.indexOf("\n")) >= 0) {
+      const l = resto.slice(0, i).trim(); resto = resto.slice(i + 1);
+      if (!l.startsWith("data:")) continue;
+      const d = l.slice(5).trim();
+      if (!d || d === "[DONE]") continue;
+      try {
+        const c = (JSON.parse(d) as { choices?: { delta?: { content?: string; refusal?: string }; finish_reason?: string | null }[] }).choices?.[0];
+        if (c?.delta?.content) saida(c.delta.content);
+        if (c?.delta?.refusal) fim = "refusal";
+        if (c?.finish_reason) fim = fim === "refusal" ? fim : c.finish_reason === "content_filter" ? "refusal" : c.finish_reason;
+      } catch { /* linha incompleta ou keep-alive */ }
+    }
+  }
+  return fim;
+}
 
 const SISTEMA =
   "Responda somente com o JSON pedido no prompt, válido e completo, sem texto antes ou depois e sem cercas de código.";
@@ -69,7 +118,14 @@ export async function POST(request: Request): Promise<Response> {
   const corpoStream = new ReadableStream<Uint8Array>({
     async start(controller) {
       try {
-        const stream = client.beta.messages.stream({
+        if (provedor() === "openai") {
+          const fim = await streamOpenAI(conversa ? (contexto ? `${SISTEMA_CHAT}\n\nContexto da agência (dados cadastrados, use só se for relevante):\n${contexto}` : SISTEMA_CHAT) : SISTEMA, conversa, prompt, foto, (t) => controller.enqueue(linha({ t })));
+          if (fim === "refusal") controller.enqueue(linha({ error: "O agente recusou este pedido. Reformule e tente de novo." }));
+          else if (fim === "length") controller.enqueue(linha({ error: "A resposta ficou longa demais e foi cortada. Tente um pedido menor." }));
+          else controller.enqueue(linha({ done: true }));
+          return;
+        }
+        const stream = claude().beta.messages.stream({
           model: "claude-opus-5-5",
           max_tokens: 64000,
           system: conversa ? (contexto ? `${SISTEMA_CHAT}\n\nContexto da agência (dados cadastrados, use só se for relevante):\n${contexto}` : SISTEMA_CHAT) : SISTEMA,
@@ -110,6 +166,13 @@ export async function POST(request: Request): Promise<Response> {
 }
 
 function mensagemErro(e: unknown): string {
+  if (e instanceof ErroOpenAI) {
+    if (e.status === 401) return "A chave da OpenAI não está configurada ou é inválida (OPENAI_API_KEY).";
+    if (e.status === 429) return "Muitos pedidos ao agente agora, ou a conta da OpenAI está sem saldo. Tente de novo em instantes.";
+    if (e.status === 404) return "O modelo da OpenAI não está disponível para esta chave. Defina OPENAI_AGENT_MODEL na Vercel.";
+    console.error("openai", e.status, e.message);
+    return `O agente falhou (${e.status}). Tente de novo.`;
+  }
   if (e instanceof Anthropic.AuthenticationError) return "A chave da Claude API não está configurada ou é inválida.";
   if (e instanceof Anthropic.RateLimitError) return "Muitos pedidos ao agente agora. Espere um pouco e tente de novo.";
   if (e instanceof Anthropic.APIConnectionError) return "Não consegui falar com o agente. Tente de novo.";
