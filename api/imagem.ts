@@ -17,7 +17,10 @@ function mensagemErro(status: number, e?: RespostaOpenAI["error"]): string {
   if (status === 401) return "A chave da OpenAI não está configurada ou é inválida.";
   if (status === 429) return "Muitos pedidos à OpenAI agora, ou o saldo da conta acabou. Espere um pouco e tente de novo.";
   if (e?.code === "moderation_blocked" || /safety|moderation/i.test(e?.message ?? "")) return "O serviço recusou este pedido por segurança. Reformule a ideia e tente de novo.";
-  return `A OpenAI não gerou a imagem (${status}). Tente de novo.`;
+  const detalhe = (e?.message ?? "").replace(/\s+/g, " ").slice(0, 180);
+  if (status === 403) return `A conta da OpenAI não tem acesso ao modelo de imagem ${MODELO}${detalhe ? ` (${detalhe})` : ""}. Pode ser preciso verificar a organização em platform.openai.com ou trocar OPENAI_IMAGE_MODEL na Vercel.`;
+  if (status === 404) return `O modelo de imagem "${MODELO}" não foi encontrado nesta conta. Confira OPENAI_IMAGE_MODEL na Vercel.`;
+  return `A OpenAI não gerou a imagem (${status})${detalhe ? `: ${detalhe}` : ""}.`;
 }
 
 export async function POST(request: Request): Promise<Response> {
