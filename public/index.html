@@ -440,8 +440,15 @@ main#main{flex:1 0 auto;width:100%;max-width:1160px;margin:0 auto;padding:clamp(
 @media (prefers-reduced-motion:reduce){.side,.scrim{transition:none}}
 /* ---- Chat da Início ---- */
 body.em-chat .col{overflow:hidden}
-body.em-chat main#main{padding:0;max-width:none;display:flex;flex-direction:column;min-height:0}
-.hc{flex:1;min-height:0;display:flex;flex-direction:column}
+body.em-chat main#main{padding:0;max-width:none;display:flex;flex-direction:column;min-height:0;flex:1 1 0;overflow:hidden}
+.hc{flex:1;min-height:0;min-width:0;display:flex;flex-direction:column}
+.hcw{flex:1;min-height:0;display:flex}
+.prev{width:min(400px,42vw);flex:none;border-left:1px solid var(--line, #e3e1da);background:var(--bg);overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:16px}
+.prev[hidden]{display:none}
+.prev-top{display:flex;align-items:center;justify-content:space-between;gap:8px}.prev-top h3{margin:0;font-size:1rem}
+.prev-g{display:flex;flex-direction:column;gap:12px}.prev-g>h4{margin:0;font-size:.85em;color:var(--muted, #777);font-weight:600}
+.prev-it{display:flex;flex-direction:column;gap:6px;font-size:.85em}.prev-it img{width:100%;border-radius:10px;display:block;border:1px solid var(--line, #e3e1da)}
+@media (max-width:860px){.prev{position:fixed;inset:0;width:auto;z-index:60;border-left:0}}
 .chat-vazio{justify-content:center;align-items:center;gap:22px;padding:24px clamp(16px,4vw,40px) 10vh;overflow-y:auto}
 .chat-saud{display:flex;align-items:center;gap:14px;text-align:left}
 .chat-mark{width:44px;height:auto;flex:none}
@@ -2692,7 +2699,7 @@ document.addEventListener("click", ev => {
 function irHome(){ state.atual = null; state.versoes = []; state.erro = null; state.etapa = "home"; render(); }
 
 /* ---------------- Chat (Início): conversa com o agente, salva por usuário ---------------- */
-const chat = { atual: null, lista: [], nome: "", texto: "", planos: {} };
+const chat = { atual: null, lista: [], nome: "", texto: "", planos: {}, painel: false };
 const chatVazia = () => ({ id: null, titulo: "", msgs: [], criadoEm: null, erro: null, busy: false });
 chat.atual = chatVazia();
 const CHAT_SUG = [
@@ -2736,9 +2743,9 @@ function chatCartao(m, i){
   }
   const dl = `<dl><dt>Empresa</dt><dd>${esc(a.empresa || "")}</dd><dt>Pedido</dt><dd>${esc(String(a.pedido || "").slice(0, 220))}</dd><dt>Formato</dt><dd>${a.formato === "quadrado" ? "Quadrado 1:1" : "Vertical (feed 4:5 e story)"} · ${Math.min(3, Math.max(1, Math.round(Number(a.qtd)) || 2))} opção(ões)</dd></dl>`;
   if (a.estado === "gerando") return `<div class="acao"><h4>Criativos</h4>${dl}<div class="loader" role="status" aria-label="Gerando as imagens"><span></span><span></span><span></span></div><p class="nota">Gerando… leva até um minuto.</p></div>`;
-  const imgs = (m.imgs || []).map((x, k) => `<div class="acao-img"><img src="${esc(x.src)}" alt="Opção ${k + 1}">${x.conceito ? `<span>${esc(x.conceito)}</span>` : ""}<div class="acao-bt">${x.salva ? `<span class="nota">Salva na empresa</span>` : bt("criativos-salvar", "Salvar", `data-k="${k}"`)}${bt("criativos-baixar", "Baixar", `data-k="${k}"`)}</div></div>`).join("");
   const erro = a.erro ? `<p class="nota" role="alert">${esc(a.erro)}</p>` : "";
-  if (imgs) return `<div class="acao"><h4>Criativos de ${esc(a.empresa || "")}</h4><div class="acao-imgs">${imgs}</div>${erro}<div class="acao-bt">${bt("criativos-gerar", "Gerar outras opções")}</div><p class="nota">Salvar guarda a imagem na empresa, em Social Mídia &gt; Imagens IA.</p></div>`;
+  const n = (m.imgs || []).length;
+  if (n) return `<div class="acao"><h4>Criativos de ${esc(a.empresa || "")}</h4><p class="nota">${n === 1 ? "1 criativo pronto" : n + " criativos prontos"}. A prévia está no painel ao lado.</p>${erro}<div class="acao-bt">${bt("painel-abrir", "Ver no painel", "", "b primary")}${bt("criativos-gerar", "Gerar outras opções")}</div></div>`;
   return `<div class="acao"><h4>Criativos</h4>${dl}${erro}<div class="acao-bt">${bt("criativos-gerar", a.estado === "pronto" ? "Gerar de novo" : "Gerar criativos", "", "b primary")}</div></div>`;
 }
 const chatInterno = (m, i, ult, busy) => m.content ? chatMd(chatTira(m.content)) + chatCartao(m, i) : (busy && ult ? `<div class="loader" aria-label="O agente está respondendo" role="status"><span></span><span></span><span></span></div>` : "");
@@ -2750,7 +2757,7 @@ function viewHome(){
   const comp = `<form class="chat-comp" id="chatForm" autocomplete="off"><textarea id="chatTxt" rows="1" placeholder="${vazio ? "Como posso ajudar você hoje?" : "Responder…"}" aria-label="Mensagem para o agente">${esc(chat.texto)}</textarea><div class="chat-comp-b"><span class="muted chat-dica">Enter envia, Shift+Enter quebra a linha</span><button class="b chat-env" type="submit" id="chatEnv" aria-label="Enviar mensagem" ${c.busy ? "disabled" : ""}><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 16V4.5M5 9l5-4.5L15 9"/></svg></button></div></form>`;
   const erro = c.erro ? `<div class="chat-erro"><div class="state-big bad" role="alert">${esc(c.erro)}</div></div>` : "";
   if (vazio) return `<div class="hc chat-vazio"><div class="chat-saud"><h1>${chat.nome ? `Olá, ${esc(chat.nome)}. ` : ""}Vamos montar sua campanha?</h1></div>${comp}<div class="chat-sug">${CHAT_SUG.map((x, i) => `<button class="b" type="button" data-chat="sug" data-i="${i}">${esc(x.t)}</button>`).join("")}</div>${erro}</div>`;
-  return `<div class="hc"><div class="chat-msgs" id="chatMsgs" role="log" aria-live="polite"><div class="chat-col">${c.msgs.map((m, i) => chatMsgHtml(m, i, i === c.msgs.length - 1, c.busy)).join("")}</div></div>${erro}<div class="chat-base">${comp}<p class="muted chat-nota">O Mark pode errar. Confira os dados antes de usar em uma campanha.</p></div></div>`;
+  return `<div class="hcw"><div class="hc"><div class="chat-msgs" id="chatMsgs" role="log" aria-live="polite"><div class="chat-col">${c.msgs.map((m, i) => chatMsgHtml(m, i, i === c.msgs.length - 1, c.busy)).join("")}</div></div>${erro}<div class="chat-base">${comp}<p class="muted chat-nota">O Mark pode errar. Confira os dados antes de usar em uma campanha.</p></div></div>${chatPainel(c)}</div>`;
 }
 function chatRolar(){ const el = $("#chatMsgs"); if (el) el.scrollTop = el.scrollHeight; }
 function chatAjustar(){ const t = $("#chatTxt"); if (!t) return; t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, 220) + "px"; }
@@ -2808,13 +2815,29 @@ async function chatApagar(id){
   if (chat.atual.id === id) { chat.atual = chatVazia(); chat.texto = ""; if (state.etapa === "home") render(); }
   if (db) { try { await db.doc("conversas/" + id).delete(); } catch (e) { console.warn("apagar conversa", e); } }
 }
+// Painel lateral com a prévia dos criativos gerados na conversa aberta.
+function chatPainelItens(c){ return c.msgs.map((m, i) => ({ m, i })).filter(x => x.m.imgs?.length); }
+function chatPainelInterno(c){
+  const grupos = chatPainelItens(c).map(({ m, i }) => `<div class="prev-g"><h4>${esc(m.acao?.empresa || "Criativos")}${m.acao?.formatoReal === "quadrado" ? " · 1:1" : " · vertical"}</h4>${m.imgs.map((x, k) => `<div class="prev-it"><img src="${esc(x.src)}" alt="Criativo ${k + 1}">${x.conceito ? `<span>${esc(x.conceito)}</span>` : ""}<div class="acao-bt">${x.salva ? `<span class="nota">Salva na empresa</span>` : `<button class="b" type="button" data-chat="acao" data-op="criativos-salvar" data-i="${i}" data-k="${k}">Salvar na empresa</button>`}<button class="b" type="button" data-chat="acao" data-op="criativos-baixar" data-i="${i}" data-k="${k}">Baixar</button></div></div>`).join("")}${m.acao?.erro ? `<p class="nota" role="alert">${esc(m.acao.erro)}</p>` : ""}</div>`).join("");
+  return `<div class="prev-top"><h3>Criativos</h3><button class="b" type="button" data-chat="acao" data-op="painel-fechar" data-i="0" aria-label="Fechar o painel de criativos">Fechar</button></div>${grupos}`;
+}
+const chatPainel = c => `<aside class="prev" id="prev" aria-label="Prévia dos criativos" ${chat.painel && chatPainelItens(c).length ? "" : "hidden"}>${chatPainelInterno(c)}</aside>`;
+function chatPintaPainel(){
+  const el = $("#prev"), c = chat.atual; if (!el) return;
+  const ab = chat.painel && chatPainelItens(c).length > 0;
+  el.hidden = !ab; if (ab) el.innerHTML = chatPainelInterno(c);
+}
 // Repinta só a mensagem do agente que mudou (cartão de ação), sem tocar no campo de texto.
 function chatPintaMsg(i){
   const m = chat.atual.msgs[i], el = document.querySelector(`#chatMsgs .m.a[data-i="${i}"]`);
   if (m && el) el.innerHTML = chatInterno(m, i, false, false);
+  chatPintaPainel();
 }
 async function chatAcao(op, i, k){
-  const c = chat.atual, m = c.msgs[i]; if (!m?.acao) return;
+  const c = chat.atual;
+  if (op === "painel-fechar") { chat.painel = false; return chatPintaPainel(); }
+  if (op === "painel-abrir") { chat.painel = true; return chatPintaPainel(); }
+  const m = c.msgs[i]; if (!m?.acao) return;
   const a = m.acao, fim = () => { chatPintaMsg(i); chatSalvar(c); };
   if (op === "campanha-criar") {
     if (a.estado === "criando" || a.estado === "criado") return;
@@ -2843,7 +2866,7 @@ async function chatAcao(op, i, k){
     a.estado = "gerando"; a.erro = null; chatPintaMsg(i); window.markPet?.reage("pensa");
     try {
       const r = await window.imagensIA.gerarParaChat(a);
-      m.imgs = r.opcoes.map((src, n) => ({ src, conceito: r.conceitos[n] || "", salva: false })); a.empresaId = r.empresaId; a.empresa = r.empresa; a.estado = "pronto"; a.formatoReal = r.formato;
+      m.imgs = r.opcoes.map((src, n) => ({ src, conceito: r.conceitos[n] || "", salva: false })); a.empresaId = r.empresaId; a.empresa = r.empresa; a.estado = "pronto"; chat.painel = true; a.formatoReal = r.formato;
       window.markPet?.reage("ok");
     } catch (e) { console.warn(e); a.estado = "proposta"; a.erro = e?.message || "Não consegui gerar as imagens."; window.markPet?.reage("erro"); }
     return fim();
