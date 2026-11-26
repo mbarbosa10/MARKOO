@@ -361,6 +361,7 @@ Responda somente com JSON: {"ideias":[{"conceito":"...","prompt":"..."}]} com ex
 
   async function abrir() {
     est.ativa = true;
+    window.markooForaDoChat?.();
     marcarNav(true);
     est.erro = null;
     desenhar();

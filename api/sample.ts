@@ -88,6 +88,7 @@ const SISTEMA_CHAT = `Você é o Mark, assistente da MARKOO, plataforma de uma a
 {"acao":"criativos","empresa":"nome da empresa como no cadastro","pedido":"descrição completa do que o post deve comunicar, com oferta, texto e cena que a pessoa pediu","qtd":2,"formato":"vertical"}
 \`\`\`
   "formato" é vertical ou quadrado; "qtd" de 1 a 3. Se a empresa não estiver no cadastro, diga isso e não gere o bloco.
+- Memória por empresa: o contexto traz a EMPRESA ATIVA (perfil, brand system e memória do que já foi conversado). Use isso naturalmente, sem repetir o perfil para a pessoa e sem pedir de novo o que já está lá. Nunca misture dados de empresas diferentes. Se o contexto disser que nenhuma empresa está definida ou que a pessoa citou mais de uma, e o pedido depender de uma empresa, pergunte de qual se trata antes de responder. Se a pessoa corrigir algo que você lembra, aceite a correção.
 - Só gere um bloco de ação quando a pessoa pediu e você tem o necessário; no máximo um por resposta, sempre no fim. Nunca diga que já criou, enviou ou publicou algo: diga que preparou e que ela confirma pelo botão que aparece. Nada vai ao Meta sem a aprovação dela, em etapa à parte.
 - Respostas curtas por padrão. Use listas ou negrito só quando ajudarem.`;
 
@@ -122,7 +123,7 @@ export async function POST(request: Request): Promise<Response> {
   }
   const conversa = corpo.mensagens === undefined ? null : lerMensagens(corpo.mensagens);
   if (corpo.mensagens !== undefined && !conversa) return Response.json({ error: "Conversa inválida." }, { status: 400 });
-  const contexto = typeof corpo.contexto === "string" ? corpo.contexto.slice(0, 6000) : "";
+  const contexto = typeof corpo.contexto === "string" ? corpo.contexto.slice(0, 12000) : "";
   const prompt = typeof corpo.prompt === "string" ? corpo.prompt : "";
   if (!conversa && !prompt.trim()) return Response.json({ error: "Prompt vazio." }, { status: 400 });
   const foto = typeof corpo.imagem === "string" ? /^data:(image\/(?:png|jpeg|webp|gif));base64,([A-Za-z0-9+/=]+)$/.exec(corpo.imagem) : null;

@@ -6,6 +6,7 @@
 <link rel="icon" href="mark.png">
 <script src="markoo-runtime.js"></script>
 <script defer src="imagens.js"></script>
+<script defer src="memoria.js"></script>
 <script defer src="mark-pet.js"></script>
 <script>addEventListener("load",function(){if(!window.claude){var d=document.createElement("div");d.style.cssText="position:fixed;inset:auto 16px 16px 16px;z-index:9999;padding:12px 16px;border-radius:8px;background:#fdecea;color:#b42318;font:14px Inter,system-ui,sans-serif";d.textContent="O MARKOO não carregou o arquivo markoo-runtime.js. Confira o deploy na Vercel.";document.body.appendChild(d)}})</script>
 <title>MARKOO</title>
@@ -458,6 +459,8 @@ body.em-chat main#main{padding:0;max-width:none;display:flex;flex-direction:colu
 .chat-comp textarea{all:unset;box-sizing:border-box;width:100%;max-height:220px;min-height:28px;resize:none;font:inherit;line-height:1.55;overflow-y:auto;white-space:pre-wrap;overflow-wrap:anywhere}
 .chat-comp textarea::placeholder{color:var(--muted)}
 .chat-comp-b{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.chat-emp{display:flex;align-items:center;gap:6px;min-width:0;font-size:.82em;color:var(--muted)}
+.chat-emp select{max-width:min(52vw,260px);font:inherit;font-size:.95em;border:1px solid var(--line);border-radius:999px;padding:3px 8px;background:var(--panel);color:var(--text, inherit)}
 .chat-dica{font-size:.78rem}
 @media (hover:none){.chat-dica{display:none}}
 .chat-env{width:36px;height:36px;padding:0!important;border-radius:50%!important;background:var(--ink)!important;color:var(--bg)!important;border-color:var(--ink)!important}
@@ -2699,8 +2702,8 @@ document.addEventListener("click", ev => {
 function irHome(){ state.atual = null; state.versoes = []; state.erro = null; state.etapa = "home"; render(); }
 
 /* ---------------- Chat (Início): conversa com o agente, salva por usuário ---------------- */
-const chat = { atual: null, lista: [], nome: "", texto: "", planos: {}, painel: false };
-const chatVazia = () => ({ id: null, titulo: "", msgs: [], criadoEm: null, erro: null, busy: false });
+const chat = { atual: null, lista: [], nome: "", texto: "", planos: {}, painel: false, mem: {} };
+const chatVazia = () => ({ id: null, titulo: "", msgs: [], criadoEm: null, erro: null, busy: false, empresaId: null, memIdx: 0 });
 chat.atual = chatVazia();
 const CHAT_SUG = [
   { t: "Criar uma campanha de Meta Ads", ir: 1 },
@@ -2708,7 +2711,68 @@ const CHAT_SUG = [
   { t: "Montar o briefing com o cliente", p: "Me ajude a montar um briefing de campanha. Quais perguntas devo fazer ao cliente?" },
   { t: "Explicar um termo do Meta Ads", p: "Explique de forma simples a diferença entre otimizar por conversas e por cliques no link." }
 ];
-const chatContexto = () => soc.empresas.slice(0, 20).map(e => `- ${e.nome || "Empresa"}${e.segmento ? ` (${e.segmento})` : ""}${e.cidade ? `, ${e.cidade}` : ""}${e.publico ? `. Público: ${String(e.publico).slice(0, 160)}` : ""}${e.tom ? `. Tom: ${String(e.tom).slice(0, 80)}` : ""}`).join("\n");
+// ---- Empresa ativa e memória ----
+const chatNorm = t => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+const chatReEsc = t => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+// Empresas citadas pelo nome (inteiro, ou uma palavra de 5+ letras que só existe no nome de uma empresa).
+function chatEmpresasCitadas(txt){
+  const t = " " + chatNorm(txt) + " ", emps = soc.empresas.filter(e => chatNorm(e.nome).length >= 3);
+  const palavras = e => chatNorm(e.nome).split(" ").filter(w => w.length >= 5);
+  return emps.filter(e => {
+    const n = chatNorm(e.nome);
+    if (t.includes(" " + n + " ")) return true;
+    return palavras(e).some(w => t.includes(" " + w + " ") && emps.filter(o => o !== e && palavras(o).includes(w)).length === 0);
+  });
+}
+// Decide de qual empresa é a conversa: nome citado agora, senão a já definida (escolhida ou detectada), senão a única cadastrada.
+function chatResolver(c, txt){
+  const citadas = chatEmpresasCitadas(txt);
+  if (citadas.length === 1) { c.empresaId = citadas[0].id; return { empresa: citadas[0], duvida: null }; }
+  if (citadas.length > 1) return { empresa: null, duvida: citadas };
+  const atual = soc.empresas.find(e => e.id === c.empresaId);
+  if (atual) return { empresa: atual, duvida: null };
+  if (soc.empresas.length === 1) { c.empresaId = soc.empresas[0].id; return { empresa: soc.empresas[0], duvida: null }; }
+  return { empresa: null, duvida: null };
+}
+async function chatMemorias(e){
+  if (!e || !window.markMemoria) return [];
+  if (!chat.mem[e.id]) { try { chat.mem[e.id] = await window.markMemoria.listar(e.id); } catch (err) { console.warn("memória", err); return []; } }
+  return chat.mem[e.id];
+}
+const chatListaEmpresas = ex => soc.empresas.filter(e => e !== ex).slice(0, 30).map(e => `- ${e.nome || "Empresa"}${e.segmento ? ` (${e.segmento})` : ""}${e.cidade ? `, ${e.cidade}` : ""}`).join("\n");
+async function chatContexto(res){
+  const M = window.markMemoria;
+  if (res.empresa && M) {
+    const mem = await chatMemorias(res.empresa), outras = chatListaEmpresas(res.empresa);
+    return [`EMPRESA ATIVA: ${res.empresa.nome}. Responda já sabendo tudo abaixo: não peça de novo o que está aqui e não use dados de outras empresas.`,
+      "PERFIL:\n" + M.perfilTexto(res.empresa),
+      mem.length ? "MEMÓRIA (aprendida em conversas anteriores, mais recentes primeiro):\n" + M.memoriaTexto(mem, 4500) : "MEMÓRIA: ainda vazia.",
+      outras ? "OUTRAS EMPRESAS CADASTRADAS (nunca misture os dados delas com os desta):\n" + outras : ""].filter(Boolean).join("\n\n").slice(0, 11500);
+  }
+  if (res.duvida?.length) return `EMPRESA NÃO DEFINIDA: a pessoa citou mais de uma empresa (${res.duvida.map(e => e.nome).join(", ")}). Antes de responder algo que dependa dos dados de uma delas, pergunte de qual se trata.\n\nEMPRESAS CADASTRADAS:\n${chatListaEmpresas(null)}`;
+  if (!soc.empresas.length) return "";
+  return `NENHUMA EMPRESA DEFINIDA NESTA CONVERSA. Se o pedido depender dos dados de uma empresa (campanha, post, criativo, estratégia, orçamento), pergunte qual empresa antes de responder. Perguntas gerais podem ser respondidas direto.\n\nEMPRESAS CADASTRADAS:\n${chatListaEmpresas(null)}`;
+}
+// Aprendizado: depois de um tempo sem mensagens (ou ao sair da conversa), extrai fatos novos e guarda na empresa certa.
+function chatAgendaMemoria(c){ clearTimeout(c._tm); c._tm = setTimeout(() => chatMemorizar(c), 60000); }
+async function chatMemorizar(c){
+  clearTimeout(c._tm);
+  if (!window.markMemoria || !c.id || c.busy || c.memBusy) return;
+  const ini = c.memIdx || 0, fim = c.msgs.length; if (fim <= ini) return;
+  const grupos = {}; let atual = null;
+  for (let i = ini; i < fim; i++) { const m = c.msgs[i]; if (m.role === "user") atual = m.empresaId || null; if (atual && m.content) (grupos[atual] ||= []).push({ role: m.role, content: chatTira(m.content) }); }
+  c.memBusy = true; c.memIdx = fim;
+  try {
+    for (const [eid, trechos] of Object.entries(grupos)) {
+      const e = soc.empresas.find(x => x.id === eid); if (!e) continue;
+      if (trechos.filter(t => t.role === "user").map(t => t.content).join(" ").length < 40) continue;
+      const novos = await window.markMemoria.extrair({ empresa: e, trechos, conversaId: c.id });
+      delete chat.mem[eid];
+      if (novos.length) window.markPet?.fala(`Anotei ${novos.length === 1 ? "1 coisa" : novos.length + " coisas"} sobre ${e.nome}.`, 3600);
+    }
+  } catch (e) { console.warn("memorizar", e); c.memIdx = ini; }
+  c.memBusy = false; chatSalvar(c);
+}
 // Markdown mínimo e seguro: tudo passa por esc() antes de virar tag.
 function chatMd(t){
   const inl = x => esc(x).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
@@ -2754,7 +2818,7 @@ const chatMsgHtml = (m, i, ult, busy) => m.role === "user"
   : `<div class="m a" data-i="${i}">${chatInterno(m, i, ult, busy)}</div>`;
 function viewHome(){
   const c = chat.atual, vazio = !c.msgs.length;
-  const comp = `<form class="chat-comp" id="chatForm" autocomplete="off"><textarea id="chatTxt" rows="1" placeholder="${vazio ? "Como posso ajudar você hoje?" : "Responder…"}" aria-label="Mensagem para o agente">${esc(chat.texto)}</textarea><div class="chat-comp-b"><span class="muted chat-dica">Enter envia, Shift+Enter quebra a linha</span><button class="b chat-env" type="submit" id="chatEnv" aria-label="Enviar mensagem" ${c.busy ? "disabled" : ""}><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 16V4.5M5 9l5-4.5L15 9"/></svg></button></div></form>`;
+  const comp = `<form class="chat-comp" id="chatForm" autocomplete="off"><textarea id="chatTxt" rows="1" placeholder="${vazio ? "Como posso ajudar você hoje?" : "Responder…"}" aria-label="Mensagem para o agente">${esc(chat.texto)}</textarea><div class="chat-comp-b">${soc.empresas.length ? `<label class="chat-emp">Empresa <select data-chat-emp aria-label="Empresa deste chat"><option value="">Detectar pela conversa</option>${soc.empresas.map(e => `<option value="${esc(e.id)}" ${e.id === c.empresaId ? "selected" : ""}>${esc(e.nome || "Sem nome")}</option>`).join("")}</select></label>` : `<span class="muted chat-dica">Enter envia, Shift+Enter quebra a linha</span>`}<button class="b chat-env" type="submit" id="chatEnv" aria-label="Enviar mensagem" ${c.busy ? "disabled" : ""}><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 16V4.5M5 9l5-4.5L15 9"/></svg></button></div></form>`;
   const erro = c.erro ? `<div class="chat-erro"><div class="state-big bad" role="alert">${esc(c.erro)}</div></div>` : "";
   if (vazio) return `<div class="hc chat-vazio"><div class="chat-saud"><h1>${chat.nome ? `Olá, ${esc(chat.nome)}. ` : ""}Vamos montar sua campanha?</h1></div>${comp}<div class="chat-sug">${CHAT_SUG.map((x, i) => `<button class="b" type="button" data-chat="sug" data-i="${i}">${esc(x.t)}</button>`).join("")}</div>${erro}</div>`;
   return `<div class="hcw"><div class="hc"><div class="chat-msgs" id="chatMsgs" role="log" aria-live="polite"><div class="chat-col">${c.msgs.map((m, i) => chatMsgHtml(m, i, i === c.msgs.length - 1, c.busy)).join("")}</div></div>${erro}<div class="chat-base">${comp}<p class="muted chat-nota">O Mark pode errar. Confira os dados antes de usar em uma campanha.</p></div></div>${chatPainel(c)}</div>`;
@@ -2773,15 +2837,17 @@ async function chatEnviar(txt){
   txt = String(txt || "").trim(); const c = chat.atual;
   if (!txt || c.busy) return;
   if (!sample?.chat) { c.erro = "O agente não está disponível nesta visualização."; render(); return; }
-  c.erro = null; chat.texto = ""; c.msgs.push({ role: "user", content: txt }, { role: "assistant", content: "" }); c.busy = true;
+  c.erro = null; chat.texto = ""; clearTimeout(c._tm);
+  const res = chatResolver(c, txt);
+  c.msgs.push({ role: "user", content: txt, empresaId: res.empresa?.id || null }, { role: "assistant", content: "" }); c.busy = true;
   if (!c.id) { c.id = novoId("chat"); c.criadoEm = nowIso(); c.titulo = txt.replace(/\s+/g, " ").slice(0, 48); }
   render(); chatRolar(); window.markPet?.reage("pensa");
   try {
     const hist = c.msgs.slice(0, -1).map(x => ({ role: x.role, content: x.content }));
-    c.msgs[c.msgs.length - 1].content = await sample.chat(hist, { contexto: chatContexto(), onText: ({ text }) => { c.msgs[c.msgs.length - 1].content = text; chatPinta(c); } });
+    c.msgs[c.msgs.length - 1].content = await sample.chat(hist, { contexto: await chatContexto(res), onText: ({ text }) => { c.msgs[c.msgs.length - 1].content = text; chatPinta(c); } });
     const ult = c.msgs[c.msgs.length - 1], prop = chatAcaoLer(ult.content);
     if (prop) ult.acao = { ...prop, estado: "proposta" };
-    c.busy = false; chatSalvar(c); window.markPet?.reage("ok");
+    c.busy = false; chatSalvar(c); chatAgendaMemoria(c); window.markPet?.reage("ok");
   } catch (e) {
     console.warn(e); c.busy = false; c.erro = e?.message || "O agente falhou. Tente de novo."; window.markPet?.reage("erro");
     c.msgs.splice(-2, 2); if (chat.atual === c) chat.texto = txt;
@@ -2790,7 +2856,7 @@ async function chatEnviar(txt){
 }
 async function chatSalvar(c){
   const msgs = c.msgs.map(({ imgs, ...x }) => x.acao && ["gerando", "criando"].includes(x.acao.estado) ? { ...x, acao: { ...x.acao, estado: "proposta" } } : x);
-  const doc = { id: c.id, titulo: c.titulo, msgs, criadoEm: c.criadoEm, atualizadoEm: nowIso(), por: me };
+  const doc = { id: c.id, titulo: c.titulo, msgs, criadoEm: c.criadoEm, atualizadoEm: nowIso(), por: me, empresaId: c.empresaId || null, memIdx: c.memIdx || 0 };
   chat.lista = [doc, ...chat.lista.filter(x => x.id !== c.id)];
   chatListaPinta();
   if (db) { try { await db.doc("conversas/" + c.id).set(JSON.parse(JSON.stringify(doc))); } catch (e) { console.warn("conversa", e); } }
@@ -2807,8 +2873,8 @@ function chatOuvir(){
     chatListaPinta();
   }, err => console.warn("conversas", err));
 }
-function chatNova(){ if (!chat.atual.msgs.length && state.etapa === "home" && !chat.atual.erro) { $("#chatTxt")?.focus(); return; } chat.atual = chatVazia(); chat.texto = ""; irHome(); }
-function chatAbrir(id){ const x = chat.lista.find(y => y.id === id); if (!x) return; chat.atual = { ...chatVazia(), id: x.id, titulo: x.titulo, msgs: structuredClone(x.msgs), criadoEm: x.criadoEm }; chat.texto = ""; irHome(); }
+function chatNova(){ if (!chat.atual.msgs.length && state.etapa === "home" && !chat.atual.erro) { $("#chatTxt")?.focus(); return; } chatMemorizar(chat.atual); chat.atual = chatVazia(); chat.texto = ""; irHome(); }
+function chatAbrir(id){ const x = chat.lista.find(y => y.id === id); if (!x) return; if (chat.atual.id !== id) chatMemorizar(chat.atual); chat.atual = { ...chatVazia(), id: x.id, titulo: x.titulo, msgs: structuredClone(x.msgs), criadoEm: x.criadoEm, empresaId: x.empresaId || null, memIdx: x.memIdx ?? x.msgs.length }; chat.texto = ""; irHome(); }
 async function chatApagar(id){
   const x = chat.lista.find(y => y.id === id); if (!x || !confirm(`Apagar a conversa "${x.titulo || "sem título"}"?`)) return;
   chat.lista = chat.lista.filter(y => y.id !== id); chatListaPinta();
@@ -2905,6 +2971,10 @@ document.addEventListener("keydown", ev => {
   if (ev.key === "Escape" && document.body.classList.contains("menu")) return menuAbrir(false);
   if (ev.target?.id === "chatTxt" && ev.key === "Enter" && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); chatEnviar(ev.target.value); }
 });
+document.addEventListener("change", ev => { if (ev.target?.matches?.("[data-chat-emp]")) { chat.atual.empresaId = ev.target.value || null; chatSalvar(chat.atual); } });
+document.addEventListener("visibilitychange", () => { if (document.hidden) chatMemorizar(chat.atual); });
+// Telas externas (Imagens IA, Memória do Mark) tiram a página do modo chat.
+window.markooForaDoChat = () => { document.body.classList.remove("em-chat"); document.body.dataset.tela = "externa"; };
 document.addEventListener("input", ev => { if (ev.target?.id === "chatTxt") { chat.texto = ev.target.value; chatAjustar(); } });
 document.addEventListener("submit", ev => { if (ev.target?.id === "chatForm") { ev.preventDefault(); chatEnviar($("#chatTxt")?.value); } });
 // Grupo "Anúncios" no menu: abre e fecha Criar e Campanhas.
@@ -3017,6 +3087,7 @@ const EMP_CAMPOS = [
   ["site", "Site ou WhatsApp"], ["tom", "Tom de voz", "ex.: próximo e bem-humorado"],
   ["publico", "Público-alvo", "quem compra, idade, dores e desejos", 1], ["produtos", "Produtos e serviços", "os principais, com preço se quiser", 1],
   ["diferenciais", "Diferenciais", "por que escolher esta empresa", 1], ["objetivos", "Objetivo nas redes", "ex.: pedidos no WhatsApp, autoridade, agenda cheia", 1],
+  ["concorrentes", "Concorrentes", "quem disputa o mesmo cliente, com o que eles fazem melhor ou pior", 1], ["orcamento", "Orçamento de mídia", "ex.: R$ 3.000 por mês em anúncios"],
   ["evitar", "O que evitar", "palavras, temas ou promessas proibidas", 1]
 ];
 const novoId = pre => pre + "_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
