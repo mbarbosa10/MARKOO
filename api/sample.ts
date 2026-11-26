@@ -1,5 +1,5 @@
 // Agente da página: recebe o prompt, chama o modelo e devolve o texto em streaming (NDJSON).
-// Provedor: OpenAI quando existe OPENAI_API_KEY (modelo em OPENAI_AGENT_MODEL, padrão gpt-4.1); senão a Claude API
+// Provedor: OpenAI quando existe OPENAI_API_KEY (modelo em OPENAI_AGENT_MODEL, padrão gpt-6-luna; se ele não responder, usa gpt-4.1); senão a Claude API
 // (ANTHROPIC_API_KEY). Para forçar um deles, defina AGENTE_PROVEDOR=openai ou anthropic. Chaves só na Vercel.
 import Anthropic from "@anthropic-ai/sdk";
 import { usuarioDoPedido } from "./_auth.js";
@@ -19,7 +19,24 @@ class ErroOpenAI extends Error {
 type Foto = RegExpExecArray | null;
 
 // Chat Completions da OpenAI em streaming; devolve o motivo de término.
+const MODELO_AGENTE = () => process.env.OPENAI_AGENT_MODEL || "gpt-6-luna";
+const MODELO_RESERVA = "gpt-4.1";
+
+// Tenta o modelo principal; se a OpenAI disser que ele não existe ou não aceita o pedido, antes de qualquer texto, usa o de reserva.
 async function streamOpenAI(sistema: string, conversa: MensagemChat[] | null, prompt: string, foto: Foto, saida: (t: string) => void): Promise<string> {
+  let comecou = false;
+  const emite = (t: string) => { comecou = true; saida(t); };
+  const principal = MODELO_AGENTE();
+  try {
+    return await streamModelo(principal, sistema, conversa, prompt, foto, emite);
+  } catch (e) {
+    if (comecou || principal === MODELO_RESERVA || !(e instanceof ErroOpenAI) || ![400, 403, 404].includes(e.status)) throw e;
+    console.error(`openai: ${principal} falhou (${e.status}), usando ${MODELO_RESERVA}`, e.message);
+    return streamModelo(MODELO_RESERVA, sistema, conversa, prompt, foto, emite);
+  }
+}
+
+async function streamModelo(modelo: string, sistema: string, conversa: MensagemChat[] | null, prompt: string, foto: Foto, saida: (t: string) => void): Promise<string> {
   const chave = process.env.OPENAI_API_KEY;
   if (!chave) throw new ErroOpenAI(401, "sem chave");
   const mensagens: object[] = [{ role: "system", content: sistema }];
@@ -28,7 +45,7 @@ async function streamOpenAI(sistema: string, conversa: MensagemChat[] | null, pr
   const r = await fetch("https://api.openai.com/v1/chat/completions", {
     method: "POST",
     headers: { authorization: `Bearer ${chave}`, "content-type": "application/json" },
-    body: JSON.stringify({ model: process.env.OPENAI_AGENT_MODEL || "gpt-4.1", messages: mensagens, stream: true, max_completion_tokens: 32000 }),
+    body: JSON.stringify({ model: modelo, messages: mensagens, stream: true, max_completion_tokens: 32000 }),
   });
   if (!r.ok || !r.body) throw new ErroOpenAI(r.status, (await r.text().catch(() => "")).slice(0, 300));
   const leitor = r.body.getReader(), dec = new TextDecoder();
