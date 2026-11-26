@@ -7,6 +7,7 @@
 <script src="markoo-runtime.js"></script>
 <script defer src="imagens.js"></script>
 <script defer src="memoria.js"></script>
+<script defer src="editor.js"></script>
 <script defer src="mark-pet.js"></script>
 <script>addEventListener("load",function(){if(!window.claude){var d=document.createElement("div");d.style.cssText="position:fixed;inset:auto 16px 16px 16px;z-index:9999;padding:12px 16px;border-radius:8px;background:#fdecea;color:#b42318;font:14px Inter,system-ui,sans-serif";d.textContent="O MARKOO não carregou o arquivo markoo-runtime.js. Confira o deploy na Vercel.";document.body.appendChild(d)}})</script>
 <title>MARKOO</title>
@@ -2425,7 +2426,7 @@ function render(){
   const head = `<div class="panel stack"><div class="row between"><div class="stack" style="gap:4px"><h2>${esc(state.atual?.titulo || "Novo plano de campanha")}</h2>${state.atual ? `<div class="row" style="gap:8px">${pill(STATUS,state.atual.status)}<span class="mono muted">${esc(state.atual.id)}</span>${state.versoes[0] ? `<span class="mono muted">v${state.versoes[0].versao} · ${esc(state.versoes[0].hash.slice(0,12))}</span>` : ""}</div>` : `<p class="muted">Descreva o negócio. O agente pergunta só o que faltar e monta o plano.</p>`}</div>${state.atual ? `<button class="b" type="button" data-act="historico">Histórico</button>` : ""}</div>${steps()}</div>`;
   const err = state.erro ? `<div class="state-big bad" role="alert">${esc(state.erro)}</div>` : "";
   const busy = state.busy ? `<div class="panel row"><span class="spinner" aria-hidden="true"></span><span>${esc(state.busy)}</span><span class="live" id="live"></span></div>` : "";
-  if (state.etapa === "home") { const tinha = document.activeElement?.id === "chatTxt"; main.innerHTML = viewHome(); chatPos(tinha); return; }
+  if (state.etapa === "home") { const tinha = document.activeElement?.id === "chatTxt"; main.innerHTML = viewHome(); chatPos(tinha); chatPintaPainel(); return; }
   if (state.etapa === "inicio") { main.innerHTML = viewInicio() + `<div class="mark-canto" aria-hidden="false"><div class="balao mini" role="note">Anúncios? Aqui nós podemos ir muito longe! <span aria-hidden="true">😆</span></div><img src="mark2.png" alt="Mark lendo um papel" width="167" height="191"></div>`; return; }
   if (state.etapa === "gestores") { main.innerHTML = viewGestores(); return; }
   if (state.etapa === "campanhas") { main.innerHTML = viewCampanhas(); return; }
@@ -2806,10 +2807,10 @@ function chatCartao(m, i){
     return `<div class="acao"><h4>Rascunho de campanha</h4>${linhas.length ? `<dl>${linhas.join("")}</dl>` : ""}${corpo}</div>`;
   }
   const dl = `<dl><dt>Empresa</dt><dd>${esc(a.empresa || "")}</dd><dt>Pedido</dt><dd>${esc(String(a.pedido || "").slice(0, 220))}</dd><dt>Formato</dt><dd>${a.formato === "quadrado" ? "Quadrado 1:1" : "Vertical (feed 4:5 e story)"} · ${Math.min(3, Math.max(1, Math.round(Number(a.qtd)) || 2))} opção(ões)</dd></dl>`;
-  if (a.estado === "gerando") return `<div class="acao"><h4>Criativos</h4>${dl}<div class="loader" role="status" aria-label="Gerando as imagens"><span></span><span></span><span></span></div><p class="nota">Gerando… leva até um minuto.</p></div>`;
+  if (a.estado === "gerando") return `<div class="acao"><h4>Criativos</h4>${dl}<div class="loader" role="status" aria-label="Montando os posts"><span></span><span></span><span></span></div><p class="nota">Montando o texto, as camadas e o fundo… leva até um minuto.</p></div>`;
   const erro = a.erro ? `<p class="nota" role="alert">${esc(a.erro)}</p>` : "";
-  const n = (m.imgs || []).length;
-  if (n) return `<div class="acao"><h4>Criativos de ${esc(a.empresa || "")}</h4><p class="nota">${n === 1 ? "1 criativo pronto" : n + " criativos prontos"}. A prévia está no painel ao lado.</p>${erro}<div class="acao-bt">${bt("painel-abrir", "Ver no painel", "", "b primary")}${bt("criativos-gerar", "Gerar outras opções")}</div></div>`;
+  const n = (m.designs || []).length;
+  if (n) return `<div class="acao"><h4>Criativos de ${esc(a.empresa || "")}</h4><p class="nota">${n === 1 ? "1 criativo pronto" : n + " criativos prontos"}, todos editáveis. Escolha e edite no painel ao lado.</p>${erro}<div class="acao-bt">${bt("painel-abrir", "Abrir no painel", "", "b primary")}${bt("criativos-gerar", "Gerar outras opções")}</div></div>`;
   return `<div class="acao"><h4>Criativos</h4>${dl}${erro}<div class="acao-bt">${bt("criativos-gerar", a.estado === "pronto" ? "Gerar de novo" : "Gerar criativos", "", "b primary")}</div></div>`;
 }
 const chatInterno = (m, i, ult, busy) => m.content ? chatMd(chatTira(m.content)) + chatCartao(m, i) : (busy && ult ? `<div class="loader" aria-label="O agente está respondendo" role="status"><span></span><span></span><span></span></div>` : "");
@@ -2855,7 +2856,7 @@ async function chatEnviar(txt){
   if (chat.atual === c && state.etapa === "home") render();
 }
 async function chatSalvar(c){
-  const msgs = c.msgs.map(({ imgs, ...x }) => x.acao && ["gerando", "criando"].includes(x.acao.estado) ? { ...x, acao: { ...x.acao, estado: "proposta" } } : x);
+  const msgs = c.msgs.map(({ designs, ...x }) => x.acao && ["gerando", "criando"].includes(x.acao.estado) ? { ...x, acao: { ...x.acao, estado: "proposta" } } : x);
   const doc = { id: c.id, titulo: c.titulo, msgs, criadoEm: c.criadoEm, atualizadoEm: nowIso(), por: me, empresaId: c.empresaId || null, memIdx: c.memIdx || 0 };
   chat.lista = [doc, ...chat.lista.filter(x => x.id !== c.id)];
   chatListaPinta();
@@ -2881,17 +2882,23 @@ async function chatApagar(id){
   if (chat.atual.id === id) { chat.atual = chatVazia(); chat.texto = ""; if (state.etapa === "home") render(); }
   if (db) { try { await db.doc("conversas/" + id).delete(); } catch (e) { console.warn("apagar conversa", e); } }
 }
-// Painel lateral com a prévia dos criativos gerados na conversa aberta.
-function chatPainelItens(c){ return c.msgs.map((m, i) => ({ m, i })).filter(x => x.m.imgs?.length); }
-function chatPainelInterno(c){
-  const grupos = chatPainelItens(c).map(({ m, i }) => `<div class="prev-g"><h4>${esc(m.acao?.empresa || "Criativos")}${m.acao?.formatoReal === "quadrado" ? " · 1:1" : " · vertical"}</h4>${m.imgs.map((x, k) => `<div class="prev-it"><img src="${esc(x.src)}" alt="Criativo ${k + 1}">${x.conceito ? `<span>${esc(x.conceito)}</span>` : ""}<div class="acao-bt">${x.salva ? `<span class="nota">Salva na empresa</span>` : `<button class="b" type="button" data-chat="acao" data-op="criativos-salvar" data-i="${i}" data-k="${k}">Salvar na empresa</button>`}<button class="b" type="button" data-chat="acao" data-op="criativos-baixar" data-i="${i}" data-k="${k}">Baixar</button></div></div>`).join("")}${m.acao?.erro ? `<p class="nota" role="alert">${esc(m.acao.erro)}</p>` : ""}</div>`).join("");
-  return `<div class="prev-top"><h3>Criativos</h3><button class="b" type="button" data-chat="acao" data-op="painel-fechar" data-i="0" aria-label="Fechar o painel de criativos">Fechar</button></div>${grupos}`;
+// Painel lateral: editor de posts em camadas (public/editor.js), com as opções da conversa para selecionar.
+function chatPainelItens(c){ return c.msgs.map((m, i) => ({ m, i })).filter(x => x.m.designs?.length); }
+const chatPainel = c => `<aside class="prev" id="prev" aria-label="Editor de criativos" ${chat.painel && chatPainelItens(c).length ? "" : "hidden"}><div id="edHost"></div></aside>`;
+function chatEditorOpcoes(){
+  return {
+    fechar: () => { chat.painel = false; chatPintaPainel(); },
+    baixar: async (blob, nome) => { if (!downloads) throw new Error("Esta visualização não permite baixar arquivos."); await downloads.save({ filename: nome, data: blob }); },
+    novoFundo: d => window.imagensIA.novoFundo(d),
+    salvar: async (d, blob) => { await window.imagensIA.salvarDoChat({ empresaId: d.empresaId, blob, design: d, ideia: d.ideia, conceito: d.conceito, formato: d.formato }); },
+  };
 }
-const chatPainel = c => `<aside class="prev" id="prev" aria-label="Prévia dos criativos" ${chat.painel && chatPainelItens(c).length ? "" : "hidden"}>${chatPainelInterno(c)}</aside>`;
 function chatPintaPainel(){
-  const el = $("#prev"), c = chat.atual; if (!el) return;
-  const ab = chat.painel && chatPainelItens(c).length > 0;
-  el.hidden = !ab; if (ab) el.innerHTML = chatPainelInterno(c);
+  const el = $("#prev"), host = $("#edHost"), c = chat.atual; if (!el || !host) return;
+  const itens = chatPainelItens(c), ab = chat.painel && itens.length > 0;
+  el.hidden = !ab; if (!ab) return;
+  if (!host._ed) host._ed = window.markEditor.criar(host, chatEditorOpcoes(), chat.edEstado ||= {});
+  host._ed.definir(itens.flatMap(x => x.m.designs));
 }
 // Repinta só a mensagem do agente que mudou (cartão de ação), sem tocar no campo de texto.
 function chatPintaMsg(i){
@@ -2932,20 +2939,11 @@ async function chatAcao(op, i, k){
     a.estado = "gerando"; a.erro = null; chatPintaMsg(i); window.markPet?.reage("pensa");
     try {
       const r = await window.imagensIA.gerarParaChat(a);
-      m.imgs = r.opcoes.map((src, n) => ({ src, conceito: r.conceitos[n] || "", salva: false })); a.empresaId = r.empresaId; a.empresa = r.empresa; a.estado = "pronto"; chat.painel = true; a.formatoReal = r.formato;
+      m.designs = r.designs; a.empresaId = r.empresaId; a.empresa = r.empresa; a.estado = "pronto"; chat.painel = true; a.formatoReal = r.formato; a.erro = r.aviso || r.designs.map(d => d.aviso).find(Boolean) || null;
+      chat.edEstado = chat.edEstado || {}; chat.edEstado.sel = r.designs[0]?.id; chat.edEstado.camada = "fundo";
       window.markPet?.reage("ok");
     } catch (e) { console.warn(e); a.estado = "proposta"; a.erro = e?.message || "Não consegui gerar as imagens."; window.markPet?.reage("erro"); }
     return fim();
-  }
-  const img = m.imgs?.[k]; if (!img) return;
-  if (op === "criativos-salvar" && !img.salva) {
-    try { await window.imagensIA.salvarDoChat({ empresaId: a.empresaId, src: img.src, ideia: a.pedido, conceito: img.conceito, formato: a.formatoReal }); img.salva = true; a.erro = null; }
-    catch (e) { console.warn(e); a.erro = "Não consegui salvar: " + (e?.message || "erro") + "."; }
-    return fim();
-  }
-  if (op === "criativos-baixar") {
-    try { if (!downloads) throw new Error("sem downloads"); await downloads.save({ filename: `${String(a.empresa || "criativo").toLowerCase().replace(/\W+/g, "-")}-${k + 1}.jpg`, data: await (await fetch(img.src)).blob() }); }
-    catch (e) { console.warn(e); a.erro = "Não consegui baixar a imagem."; fim(); }
   }
 }
 function menuAbrir(ab){ document.body.classList.toggle("menu", ab); $("#btnMenu")?.setAttribute("aria-expanded", String(ab)); if (ab) $("#btnFechaMenu")?.focus(); else if (!ab) $("#btnMenu")?.focus({ preventScroll: true }); }
