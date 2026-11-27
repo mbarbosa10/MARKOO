@@ -3,6 +3,16 @@
 import { usuarioDoPedido } from "./_auth.js";
 
 const MODELO = process.env.OPENAI_IMAGE_MODEL || "gpt-image-1";
+// Se o modelo não existir na conta, descobre um disponível (gpt-image mais novo; senão dall-e-3) e guarda enquanto a função estiver quente.
+let modeloDescoberto: string | null = null;
+async function descobrirModelo(chave: string, excluir: string): Promise<string | null> {
+  try {
+    const r = await fetch("https://api.openai.com/v1/models", { headers: { authorization: `Bearer ${chave}` } });
+    const ids = ((await r.json()) as { data?: { id: string }[] }).data?.map((m) => m.id) ?? [];
+    const imagem = ids.filter((id) => /^gpt-image/.test(id) && !/mini/.test(id) && id !== excluir).sort().reverse();
+    return imagem[0] ?? ids.find((id) => /^gpt-image/.test(id) && id !== excluir) ?? (ids.includes("dall-e-3") && excluir !== "dall-e-3" ? "dall-e-3" : null);
+  } catch { return null; }
+}
 // "high" renderiza texto e detalhes melhor (e custa mais por imagem); use OPENAI_IMAGE_QUALITY=medium para economizar.
 const QUALIDADE = ["low", "medium", "high"].includes(process.env.OPENAI_IMAGE_QUALITY ?? "") ? process.env.OPENAI_IMAGE_QUALITY! : "high";
 const TAMANHOS = { quadrado: "1024x1024", vertical: "1024x1536" } as const;
@@ -40,10 +50,16 @@ export async function POST(request: Request): Promise<Response> {
   const n = Math.min(Math.max(Number(corpo.n) || 1, 1), 3);
   const referencia = typeof corpo.referencia === "string" && corpo.referencia.startsWith("data:image/") ? corpo.referencia : null;
 
-  const base = { model: MODELO, prompt, size: TAMANHOS[formato], n };
-  const completas = { ...base, quality: QUALIDADE, output_format: "jpeg", output_compression: 85 };
+  const monta = (modelo: string): [Record<string, unknown>, Record<string, unknown>] => {
+    if (modelo.startsWith("dall-e")) {
+      const dalle = { model: modelo, prompt, size: formato === "quadrado" ? "1024x1024" : "1024x1792", n: 1, response_format: "b64_json" };
+      return [dalle, dalle];
+    }
+    const base = { model: modelo, prompt, size: TAMANHOS[formato], n };
+    return [{ ...base, quality: QUALIDADE, output_format: "jpeg", output_compression: 85 }, base];
+  };
   const enviar = async (opcoes: Record<string, unknown>): Promise<Response> => {
-    if (referencia) {
+    if (referencia && !String(opcoes.model).startsWith("dall-e")) {
       const [cabecalho, dados] = referencia.split(",", 2);
       const tipo = /data:([^;]+)/.exec(cabecalho)?.[1] ?? "image/png";
       const form = new FormData();
@@ -59,12 +75,24 @@ export async function POST(request: Request): Promise<Response> {
   };
   let r: Response;
   try {
+    let modelo = modeloDescoberto ?? MODELO;
+    let [completas, minimas] = monta(modelo);
     r = await enviar(completas);
-    // 400 costuma ser parâmetro que o modelo não aceita: tenta de novo só com o essencial.
-    if (r.status === 400) {
+    for (let volta = 0; volta < 2 && (r.status === 400 || r.status === 404); volta++) {
       const detalhe = await r.clone().json().catch(() => ({}));
-      console.error("openai images 400, tentando parâmetros mínimos", detalhe?.error);
-      if (!/moderation|safety/i.test(JSON.stringify(detalhe?.error ?? ""))) r = await enviar(base);
+      const texto = JSON.stringify(detalhe?.error ?? "");
+      console.error("openai images", r.status, texto);
+      if (/does not exist|model_not_found/i.test(texto)) {
+        // modelo inexistente nesta conta: procura outro e tenta de novo
+        const outro = await descobrirModelo(chave, modelo);
+        if (!outro) break;
+        modelo = modeloDescoberto = outro;
+        [completas, minimas] = monta(modelo);
+        r = await enviar(completas);
+      } else if (volta === 0 && r.status === 400 && !/moderation|safety/i.test(texto)) {
+        r = await enviar(minimas); // parâmetro não aceito: repete só com o essencial
+        if (r.status !== 400) break;
+      } else break;
     }
   } catch {
     return falha("Não consegui falar com a OpenAI. Tente de novo.", 502);
