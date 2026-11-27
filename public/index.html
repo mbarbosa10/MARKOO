@@ -456,6 +456,11 @@ body.em-chat main#main{padding:0;max-width:none;display:flex;flex-direction:colu
 .prev-top{display:flex;align-items:center;justify-content:space-between;gap:8px}.prev-top h3{margin:0;font-size:1rem}
 .prev-g{display:flex;flex-direction:column;gap:12px}.prev-g>h4{margin:0;font-size:.85em;color:var(--muted, #777);font-weight:600}
 .prev-it{display:flex;flex-direction:column;gap:6px;font-size:.85em}.prev-it img{width:100%;border-radius:10px;display:block;border:1px solid var(--line, #e3e1da)}
+.prev-tabs{display:flex;gap:8px;align-items:center}.prev-tabs .b{flex:1}
+.gal{display:flex;flex-direction:column;gap:12px}.gal-top{display:flex;align-items:center;justify-content:space-between;gap:8px}.gal-top h3{margin:0;font-size:1rem}
+.gal-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.gal-it{display:flex;flex-direction:column;gap:6px;font-size:.8em;color:var(--muted,#777)}.gal-it img{width:100%;border-radius:10px;display:block;border:1px solid var(--line,#e3e1da);background:var(--bg)}
+.gal-it strong{color:var(--ink,inherit);font-size:1.05em}.gal-bt{display:flex;gap:6px;flex-wrap:wrap}
 @media (max-width:860px){.prev{position:fixed;inset:0;width:auto;z-index:60;border-left:0}}
 .chat-vazio{justify-content:center;align-items:center;gap:22px;padding:24px clamp(16px,4vw,40px) 10vh;overflow-y:auto}
 .chat-saud{display:flex;align-items:center;gap:14px;text-align:left}
@@ -2902,7 +2907,7 @@ function chatOuvir(){
   }, err => console.warn("conversas", err));
 }
 function chatNova(){ if (!chat.atual.msgs.length && state.etapa === "home" && !chat.atual.erro) { $("#chatTxt")?.focus(); return; } chatMemorizar(chat.atual); chat.atual = chatVazia(); chat.texto = ""; irHome(); }
-function chatAbrir(id){ const x = chat.lista.find(y => y.id === id); if (!x) return; if (chat.atual.id !== id) chatMemorizar(chat.atual); chat.atual = { ...chatVazia(), id: x.id, titulo: x.titulo, msgs: structuredClone(x.msgs), criadoEm: x.criadoEm, empresaId: x.empresaId || null, memIdx: x.memIdx ?? x.msgs.length }; chat.texto = ""; irHome(); }
+function chatAbrir(id){ const x = chat.lista.find(y => y.id === id); if (!x) return; if (chat.atual.id !== id) chatMemorizar(chat.atual); chat.atual = { ...chatVazia(), id: x.id, titulo: x.titulo, msgs: structuredClone(x.msgs), criadoEm: x.criadoEm, empresaId: x.empresaId || null, memIdx: x.memIdx ?? x.msgs.length }; chat.texto = ""; chat.painel = true; chat.aba = "imagens"; chat.gal = { conv: id, itens: [], carregando: true }; irHome(); chatGaleriaCarregar(chat.atual); }
 async function chatApagar(id){
   const x = chat.lista.find(y => y.id === id); if (!x || !confirm(`Apagar a conversa "${x.titulo || "sem título"}"?`)) return;
   chat.lista = chat.lista.filter(y => y.id !== id); chatListaPinta();
@@ -2911,21 +2916,55 @@ async function chatApagar(id){
 }
 // Painel lateral: editor de posts em camadas (public/editor.js), com as opções da conversa para selecionar.
 function chatPainelItens(c){ return c.msgs.map((m, i) => ({ m, i })).filter(x => x.m.designs?.length); }
-const chatPainel = c => `<aside class="prev" id="prev" aria-label="Editor de criativos" ${chat.painel && chatPainelItens(c).length ? "" : "hidden"}><div id="edHost"></div></aside>`;
+const chatPainel = c => `<aside class="prev" id="prev" aria-label="Painel de criativos" hidden><div class="prev-tabs" id="prevTabs" hidden><button class="b sm" type="button" data-chat="acao" data-op="aba-editor">Editor</button><button class="b sm" type="button" data-chat="acao" data-op="aba-imagens" id="abaImg">Imagens</button></div><div id="galHost" hidden></div><div id="edHost"></div></aside>`;
+const chatGalItens = c => (chat.gal && chat.gal.conv === c.id ? chat.gal.itens : []);
+function chatEditavel(c){ return chatPainelItens(c).flatMap(x => x.m.designs).concat(c.reabertos || []); }
+let meuNomeCache = null;
+async function meuNome(){ if (meuNomeCache) return meuNomeCache; try { const p = await user?.profiles?.([me]); meuNomeCache = p?.[me]?.name || ""; } catch {} return meuNomeCache || "Usuário"; }
+async function chatGaleriaCarregar(c){
+  if (!c?.id || !window.imagensIA?.listarDaConversa) return;
+  chat.gal = { conv: c.id, itens: chatGalItens(c), carregando: true };
+  try { chat.gal = { conv: c.id, itens: await window.imagensIA.listarDaConversa(c.id) }; } catch (e) { console.warn("galeria", e); chat.gal = { conv: c.id, itens: [] }; }
+  if (chat.atual === c && state.etapa === "home") chatPintaPainel();
+}
+// Salva cada opção gerada no banco (empresa, autor, data/hora e conversa) sem travar a tela.
+async function chatSalvarImagens(c, designs){
+  const nome = await meuNome();
+  for (const d of designs) {
+    try {
+      const blob = await window.markEditor.exportar(d, "image/jpeg", 0.92);
+      d.salvoId = await window.imagensIA.salvarDoChat({ empresaId: d.empresaId, blob, design: d, ideia: d.ideia, conceito: d.conceito, formato: d.formato, conversaId: c.id, criadoPor: me, criadoPorNome: nome, id: d.salvoId });
+      d.salva = true;
+    } catch (e) { console.warn("salvar imagem", e); }
+  }
+  chatGaleriaCarregar(c);
+}
+function chatGaleriaHtml(c){
+  const g = chat.gal, itens = chatGalItens(c);
+  const lista = itens.length ? `<div class="gal-g">${itens.map((x, k) => `<div class="gal-it">${x.url ? `<img src="${esc(x.url)}" alt="${esc(x.conceito || x.ideia || "Imagem")}" loading="lazy">` : ""}<strong>${esc(x.conceito || x.ideia || "Imagem")}</strong><span>${esc(x.empresa || "")} · ${esc(x.criadoPorNome || "—")}<br>${esc(fmtData(x.criadoEm))}</span><div class="gal-bt">${x.editavel ? `<button class="b sm" type="button" data-chat="acao" data-op="gal-editar" data-k="${k}">Editar</button>` : ""}<button class="b sm" type="button" data-chat="acao" data-op="gal-baixar" data-k="${k}">Baixar</button></div></div>`).join("")}</div>` : `<p class="muted">${g?.carregando ? "Carregando as imagens…" : "Nenhuma imagem salva nesta conversa ainda."}</p>`;
+  return `<div class="gal"><div class="gal-top"><h3>Imagens da conversa</h3><button class="b" type="button" data-chat="acao" data-op="painel-fechar">Fechar</button></div>${lista}</div>`;
+}
 function chatEditorOpcoes(){
   return {
     fechar: () => { chat.painel = false; chatPintaPainel(); },
     baixar: async (blob, nome) => { if (!downloads) throw new Error("Esta visualização não permite baixar arquivos."); await downloads.save({ filename: nome, data: blob }); },
     novoFundo: d => window.imagensIA.novoFundo(d),
-    salvar: async (d, blob) => { await window.imagensIA.salvarDoChat({ empresaId: d.empresaId, blob, design: d, ideia: d.ideia, conceito: d.conceito, formato: d.formato }); },
+    salvar: async (d, blob) => { d.salvoId = await window.imagensIA.salvarDoChat({ empresaId: d.empresaId, blob, design: d, ideia: d.ideia, conceito: d.conceito, formato: d.formato, conversaId: d.conversaId || chat.atual.id || null, criadoPor: me, criadoPorNome: await meuNome(), id: d.salvoId }); chatGaleriaCarregar(chat.atual); },
   };
 }
 function chatPintaPainel(){
-  const el = $("#prev"), host = $("#edHost"), c = chat.atual; if (!el || !host) return;
-  const itens = chatPainelItens(c), ab = chat.painel && itens.length > 0;
+  const el = $("#prev"), host = $("#edHost"), gal = $("#galHost"), c = chat.atual; if (!el || !host || !gal) return;
+  const designs = chatEditavel(c), temEd = designs.length > 0, temGal = chatGalItens(c).length > 0;
+  const ab = chat.painel && (temEd || temGal);
   el.hidden = !ab; if (!ab) return;
-  if (!host._ed) host._ed = window.markEditor.criar(host, chatEditorOpcoes(), chat.edEstado ||= {});
-  host._ed.definir(itens.flatMap(x => x.m.designs));
+  let aba = chat.aba === "imagens" ? "imagens" : "editor";
+  if (aba === "editor" && !temEd) aba = "imagens"; if (aba === "imagens" && !temGal) aba = "editor";
+  $("#prevTabs").hidden = !(temEd && temGal);
+  const nImg = chatGalItens(c).length; $("#abaImg").textContent = nImg ? `Imagens (${nImg})` : "Imagens";
+  document.querySelectorAll("#prevTabs [data-op]").forEach(b => b.setAttribute("aria-pressed", String((b.dataset.op === "aba-imagens") === (aba === "imagens"))));
+  host.hidden = aba !== "editor"; gal.hidden = aba !== "imagens";
+  if (temEd) { if (!host._ed) host._ed = window.markEditor.criar(host, chatEditorOpcoes(), chat.edEstado ||= {}); host._ed.definir(designs); }
+  if (aba === "imagens") gal.innerHTML = chatGaleriaHtml(c);
 }
 // Repinta só a mensagem do agente que mudou (cartão de ação), sem tocar no campo de texto.
 function chatPintaMsg(i){
@@ -2936,7 +2975,19 @@ function chatPintaMsg(i){
 async function chatAcao(op, i, k){
   const c = chat.atual;
   if (op === "painel-fechar") { chat.painel = false; return chatPintaPainel(); }
-  if (op === "painel-abrir") { chat.painel = true; return chatPintaPainel(); }
+  if (op === "painel-abrir") { chat.painel = true; chat.aba = "editor"; return chatPintaPainel(); }
+  if (op === "aba-editor" || op === "aba-imagens") { chat.aba = op === "aba-imagens" ? "imagens" : "editor"; return chatPintaPainel(); }
+  if (op === "gal-editar") {
+    const it = chatGalItens(c)[k]; if (!it) return;
+    let d = chatEditavel(c).find(x => x.salvoId === it.id);
+    if (!d) { try { d = await window.imagensIA.reabrir(it); (c.reabertos ||= []).push(d); } catch (e) { console.warn(e); c.erro = e?.message || "Não consegui abrir a imagem."; return render(); } }
+    chat.edEstado = chat.edEstado || {}; chat.edEstado.sel = d.id; chat.edEstado.camada = "fundo"; chat.aba = "editor"; return chatPintaPainel();
+  }
+  if (op === "gal-baixar") {
+    const it = chatGalItens(c)[k]; if (!it?.url || !downloads) return;
+    try { const blob = await (await fetch(it.url)).blob(); await downloads.save({ filename: `${(it.conceito || "imagem").toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 40) || "imagem"}.jpg`, data: blob }); } catch (e) { console.warn(e); }
+    return;
+  }
   const m = c.msgs[i]; if (!m?.acao) return;
   const a = m.acao, fim = () => { chatPintaMsg(i); chatSalvar(c); };
   if (op === "campanha-criar") {
@@ -2966,8 +3017,8 @@ async function chatAcao(op, i, k){
     a.estado = "gerando"; a.erro = null; chatPintaMsg(i); window.markPet?.reage("pensa");
     try {
       const r = await window.imagensIA.gerarParaChat(a);
-      m.designs = r.designs; a.empresaId = r.empresaId; a.empresa = r.empresa; a.estado = "pronto"; chat.painel = true; a.formatoReal = r.formato; a.erro = r.aviso || r.designs.map(d => d.aviso).find(Boolean) || null;
-      chat.edEstado = chat.edEstado || {}; chat.edEstado.sel = r.designs[0]?.id; chat.edEstado.camada = "fundo";
+      m.designs = r.designs; r.designs.forEach(d => { d.conversaId = c.id || null; }); chatSalvarImagens(c, r.designs); a.empresaId = r.empresaId; a.empresa = r.empresa; a.estado = "pronto"; chat.painel = true; a.formatoReal = r.formato; a.erro = r.aviso || r.designs.map(d => d.aviso).find(Boolean) || null;
+      chat.edEstado = chat.edEstado || {}; chat.edEstado.sel = r.designs[0]?.id; chat.edEstado.camada = "fundo"; chat.aba = "editor";
       window.markPet?.reage("ok");
     } catch (e) { console.warn(e); a.estado = "proposta"; a.erro = e?.message || "Não consegui gerar as imagens."; window.markPet?.reage("erro"); }
     return fim();
