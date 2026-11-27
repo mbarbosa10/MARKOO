@@ -17,7 +17,10 @@ function mensagemErro(status: number, e?: RespostaOpenAI["error"]): string {
   if (status === 401) return "A chave da OpenAI não está configurada ou é inválida.";
   if (status === 429) return "Muitos pedidos à OpenAI agora, ou o saldo da conta acabou. Espere um pouco e tente de novo.";
   if (e?.code === "moderation_blocked" || /safety|moderation/i.test(e?.message ?? "")) return "O serviço recusou este pedido por segurança. Reformule a ideia e tente de novo.";
-  return `A OpenAI não gerou a imagem (${status}). Tente de novo.`;
+  const detalhe = (e?.message ?? "").replace(/\s+/g, " ").slice(0, 180);
+  if (status === 403) return `A OpenAI negou o acesso ao modelo de imagem (403). Em platform.openai.com, verifique a organização (Settings > Organization > Verification). ${detalhe}`.trim();
+  if (status === 404) return `O modelo de imagem não existe nesta conta (404). Confira OPENAI_IMAGE_MODEL. ${detalhe}`.trim();
+  return `A OpenAI não gerou a imagem (${status}). ${detalhe || "Tente de novo."}`.trim();
 }
 
 export async function POST(request: Request): Promise<Response> {
@@ -37,22 +40,31 @@ export async function POST(request: Request): Promise<Response> {
   const n = Math.min(Math.max(Number(corpo.n) || 1, 1), 3);
   const referencia = typeof corpo.referencia === "string" && corpo.referencia.startsWith("data:image/") ? corpo.referencia : null;
 
-  const opcoes = { model: MODELO, prompt, size: TAMANHOS[formato], n, quality: QUALIDADE, output_format: "jpeg", output_compression: 85 };
-  let r: Response;
-  try {
+  const base = { model: MODELO, prompt, size: TAMANHOS[formato], n };
+  const completas = { ...base, quality: QUALIDADE, output_format: "jpeg", output_compression: 85 };
+  const enviar = async (opcoes: Record<string, unknown>): Promise<Response> => {
     if (referencia) {
       const [cabecalho, dados] = referencia.split(",", 2);
       const tipo = /data:([^;]+)/.exec(cabecalho)?.[1] ?? "image/png";
       const form = new FormData();
       for (const [k, v] of Object.entries(opcoes)) form.append(k, String(v));
       form.append("image[]", new Blob([Buffer.from(dados ?? "", "base64")], { type: tipo }), "logo.png");
-      r = await fetch("https://api.openai.com/v1/images/edits", { method: "POST", headers: { authorization: `Bearer ${chave}` }, body: form });
-    } else {
-      r = await fetch("https://api.openai.com/v1/images/generations", {
-        method: "POST",
-        headers: { authorization: `Bearer ${chave}`, "content-type": "application/json" },
-        body: JSON.stringify(opcoes),
-      });
+      return fetch("https://api.openai.com/v1/images/edits", { method: "POST", headers: { authorization: `Bearer ${chave}` }, body: form });
+    }
+    return fetch("https://api.openai.com/v1/images/generations", {
+      method: "POST",
+      headers: { authorization: `Bearer ${chave}`, "content-type": "application/json" },
+      body: JSON.stringify(opcoes),
+    });
+  };
+  let r: Response;
+  try {
+    r = await enviar(completas);
+    // 400 costuma ser parâmetro que o modelo não aceita: tenta de novo só com o essencial.
+    if (r.status === 400) {
+      const detalhe = await r.clone().json().catch(() => ({}));
+      console.error("openai images 400, tentando parâmetros mínimos", detalhe?.error);
+      if (!/moderation|safety/i.test(JSON.stringify(detalhe?.error ?? ""))) r = await enviar(base);
     }
   } catch {
     return falha("Não consegui falar com a OpenAI. Tente de novo.", 502);
