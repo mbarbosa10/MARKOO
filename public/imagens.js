@@ -439,7 +439,7 @@ Responda somente com JSON: {"ideias":[{"conceito":"...","prompt":"..."}]} com ex
     });
   }
 
-  /* Uso pelo chat da Home: gera as imagens a partir de um pedido já conversado, sem passar pelas perguntas. */
+  /* Uso pelo chat da Home: o post sai em camadas editáveis (fundo de IA sem texto + textos, formas e logo), sem passar pelas perguntas. */
   const norm = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim();
 
   async function empresasChat() {
@@ -447,47 +447,102 @@ Responda somente com JSON: {"ideias":[{"conceito":"...","prompt":"..."}]} com ex
     return est.empresas;
   }
 
+  function promptDesign(e, n, s, T) {
+    const vertical = s.formato === "vertical";
+    return `Você é diretor de arte sênior de uma agência brasileira de publicidade. Monte ${n} post${n > 1 ? "s" : ""} de Instagram EDITÁVEL${n > 1 ? "IS" : ""}, em camadas: o fundo é uma imagem gerada por IA SEM NENHUM TEXTO, e todo o texto, as formas e o logo são camadas separadas que a pessoa vai poder editar.${n > 1 ? " Cada opção tem um CONCEITO DIFERENTE (ângulo, cena e arranjo)." : ""}
+
+MARCA:
+${blocoMarca(e)}
+
+PEDIDO: "${s.ideia.trim()}"
+DATA DE HOJE: ${new Date().toLocaleDateString("pt-BR")}
+TELA: ${T.w} x ${T.h} px (${vertical ? "vertical 4:5, feed do Instagram" : "quadrada 1:1"}). Todas as posições são FRAÇÕES de 0 a 1 da largura (x, w, tam) e da altura (y, h) da tela, com origem no canto superior esquerdo. Margem de segurança de 0,06 em todas as bordas.
+
+Como pensar, nesta ordem:
+1. ÂNGULO: que verdade específica desta marca (produto concreto, diferencial, cidade, dor ou desejo do público) torna este post só dela?
+2. TEXTO: o que o usuário pediu, exatamente como pediu. Senão, escreva em português do Brasil no jeito que o público fala: título de até 8 palavras, apoio de até 14 palavras, chamada para ação curta. Não invente preço, telefone, endereço nem prazo.
+3. FUNDO: escreva "prompt" em inglês (80 a 150 palavras) para o gerador de imagens: cena específica (quem aparece, onde, 3 detalhes reais), lente, luz, paleta da marca, composição. Reserve uma área calma e limpa onde o texto vai ficar (diga qual, por exemplo "the upper 45% of the frame is calm, uncluttered negative space"). Termine com "No text, no letters, no numbers, no logos, no watermarks, no UI." Evite: ${EVITAR}.
+4. CAMADAS: de 2 a 6 camadas, a primeira mais ao fundo. Use as cores da paleta (hex) com contraste forte entre texto e o que está atrás dele. Hierarquia clara: título grande, apoio menor, chamada para ação (pode ser texto sobre uma forma de cor de destaque). Texto não pode passar da área calma nem das margens.
+
+Cada camada é um destes objetos:
+- {"tipo":"texto","nome":"Título","texto":"...","x":0.08,"y":0.1,"w":0.84,"tam":0.085,"peso":800,"fonte":"moderna|classica|arredondada|impacto","cor":"#ffffff","alinha":"left|center|right","maiusculas":false}  (tam é a altura da letra como fração da largura: 0.04 a 0.12 para títulos, 0.03 a 0.045 para apoio)
+- {"tipo":"forma","nome":"Selo","forma":"retangulo|circulo","x":0.08,"y":0.8,"w":0.4,"h":0.07,"cor":"#e11d48","opacidade":1,"raio":24}
+"fundo": {"cor":"#hex (cor sólida usada se a imagem falhar)","escurecer":0 a 0.6 (escurece a imagem para o texto claro ler melhor),"prompt":"..."}.
+"logo": {"pos":"baixo-esquerda|baixo-direita|topo-esquerda|topo-direita|baixo-centro"} (o app coloca o logo da marca; não crie camada para ele e deixe o espaço livre).
+Cada opção traz também "conceito": uma frase curta em português para explicar a ideia ao usuário.
+
+Responda somente com JSON: {"opcoes":[{"conceito":"...","fundo":{...},"camadas":[...],"logo":{"pos":"..."}}]} com exatamente ${n} item${n > 1 ? "s" : ""}.`;
+  }
+
+  // Plano B quando o agente não responde: título do próprio pedido sobre a cor da marca.
+  function specLocal(e, s) {
+    const palavras = s.ideia.trim().replace(/\s+/g, " ").split(" ");
+    return { conceito: "Texto do pedido sobre a cor da marca", fundo: { cor: (e.cores || [])[0] || "#111111", escurecer: 0, prompt: "" }, camadas: [
+      { tipo: "texto", nome: "Título", texto: palavras.slice(0, 10).join(" "), x: 0.08, y: 0.12, w: 0.84, tam: 0.085, peso: 800, fonte: e.fonte, cor: "#ffffff", alinha: "left" },
+      { tipo: "forma", nome: "Destaque", forma: "retangulo", x: 0.08, y: 0.76, w: 0.5, h: 0.07, cor: (e.cores || [])[2] || "#e11d48", opacidade: 1, raio: 24 },
+      { tipo: "texto", nome: "Chamada", texto: "Saiba mais", x: 0.11, y: 0.775, w: 0.44, tam: 0.04, peso: 800, fonte: e.fonte, cor: "#ffffff", alinha: "center" },
+    ], logo: { pos: "baixo-esquerda" } };
+  }
+
+  const promptFundo = (prompt) => `${String(prompt || "").trim()} ${/no text/i.test(prompt || "") ? "" : "No text, no letters, no numbers, no logos, no watermarks, no UI."}`.trim();
+
   async function gerarParaChat({ empresa: nome, pedido, qtd, formato }) {
     const lista = await empresasChat();
     const alvo = norm(nome);
     const e = lista.find((x) => norm(x.nome) === alvo) || lista.find((x) => alvo && (norm(x.nome).includes(alvo) || alvo.includes(norm(x.nome))));
     if (!e) throw new Error(lista.length ? `Não achei a empresa "${nome}" no Business Design. Cadastradas: ${lista.map((x) => x.nome).join(", ")}.` : "Não há empresas cadastradas no Business Design.");
+    if (!window.markEditor) throw new Error("O editor de posts não carregou. Recarregue a página.");
     const n = Math.min(3, Math.max(1, Math.round(Number(qtd)) || 2));
     const s = { ideia: String(pedido || ""), tipo: "auto", perguntas: [], respostas: {}, formato: formato === "quadrado" ? "quadrado" : "vertical", salvas: [] };
     if (!s.ideia.trim()) throw new Error("Faltou dizer o que o post deve comunicar.");
     const { imagem, sample } = await capacidades();
-    const referencia = e.logo ? await logoPequeno(e.logo) : null;
-    let ideias = [];
+    const T = window.markEditor.TAMANHOS[s.formato];
+    const logoSrc = e.logo ? await logoPequeno(e.logo) : null;
+    let specs = [];
     try {
-      const r = await sample.json(promptFinal(e, !!referencia, n, s), { modelTier: "complex" });
-      ideias = (Array.isArray(r?.ideias) ? r.ideias : []).map((x) => ({ conceito: String(x?.conceito || "").trim(), prompt: String(x?.prompt || "").trim() })).filter((x) => x.prompt).slice(0, n);
+      const r = await sample.json(promptDesign(e, n, s, T), { modelTier: "complex" });
+      specs = (Array.isArray(r?.opcoes) ? r.opcoes : []).filter((x) => Array.isArray(x?.camadas) && x.camadas.length).slice(0, n);
     } catch (err) {
       console.warn(err);
     }
-    const ref = referencia ? { referencia } : {};
-    const opcoes = [], conceitos = [];
-    if (ideias.length) {
-      const rs = await Promise.allSettled(ideias.map((x) => imagem.gerar({ prompt: x.prompt, formato: s.formato, n: 1, ...ref })));
-      rs.forEach((r, k) => { if (r.status === "fulfilled" && r.value[0]) { opcoes.push(r.value[0]); conceitos.push(ideias[k].conceito); } });
-      if (!opcoes.length) throw rs.find((r) => r.status === "rejected")?.reason || new Error("Não consegui gerar a imagem.");
-    } else {
-      const r = await imagem.gerar({ prompt: promptLocal(e, !!referencia, s), formato: s.formato, n, ...ref });
-      r.forEach((x) => { opcoes.push(x); conceitos.push(""); });
+    const usouAgente = specs.length > 0;
+    if (!usouAgente) specs = [specLocal(e, s)];
+    // Um fundo por opção, em paralelo; se um falhar, a opção sai com a cor sólida da marca.
+    const fundos = await Promise.allSettled(specs.map((x) => (x.fundo?.prompt ? imagem.gerar({ prompt: promptFundo(x.fundo.prompt), formato: s.formato, n: 1 }) : Promise.reject(new Error("sem fundo")))));
+    if (usouAgente && fundos.every((f) => f.status === "rejected")) throw fundos[0].reason || new Error("Não consegui gerar os fundos.");
+    const designs = [];
+    for (let i = 0; i < specs.length; i++) {
+      const bg = fundos[i].status === "fulfilled" ? fundos[i].value[0] : null;
+      const d = await window.markEditor.deSpec(specs[i], { formato: s.formato, cores: e.cores, fonte: e.fonte, logoSrc, bgSrc: bg, bgPrompt: specs[i].fundo?.prompt });
+      d.empresaId = e.id; d.empresa = e.nome; d.ideia = s.ideia; d.aviso = bg ? "" : "O fundo não saiu; usei a cor da marca. Gere outro fundo no editor.";
+      designs.push(d);
     }
-    return { empresaId: e.id, empresa: e.nome, formato: s.formato, ideia: s.ideia, opcoes, conceitos };
+    return { empresaId: e.id, empresa: e.nome, formato: s.formato, ideia: s.ideia, designs, aviso: usouAgente ? "" : "O agente não montou as camadas; fiz uma versão simples para você editar." };
   }
 
-  async function salvarDoChat({ empresaId, src, ideia, conceito, formato }) {
+  async function novoFundo(d) {
+    if (!d?.fundo?.prompt) throw new Error("Este post não tem um pedido de fundo. Envie uma imagem ou descreva um novo fundo.");
+    const { imagem } = await capacidades();
+    const r = await imagem.gerar({ prompt: promptFundo(d.fundo.prompt), formato: d.formato === "quadrado" ? "quadrado" : "vertical", n: 1 });
+    if (!r[0]) throw new Error("Não consegui gerar o fundo.");
+    return r[0];
+  }
+
+  // Guarda o arquivo pronto (JPG) e o desenho em camadas, para poder abrir e editar depois.
+  async function salvarDoChat({ empresaId, blob, design, ideia, conceito, formato }) {
     const { db, storage } = await capacidades();
     const id = novoId();
-    const blob = await (await fetch(src)).blob();
-    const caminho = `${empresaId}/${id}.jpg`;
-    await storage.enviar(caminho, blob);
-    await db.doc(`empresas/${empresaId}/imagens/${id}`).set({ id, empresaId, caminho, ideia: ideia || "", conceito: conceito || "", tipo: "auto", formato: formato || "vertical", legenda: "", criadoEm: new Date().toISOString() });
+    await storage.enviar(`${empresaId}/${id}.jpg`, blob);
+    let fundoCaminho = "";
+    if (design?.fundo?.src) {
+      try { await storage.enviar(`${empresaId}/${id}-fundo.jpg`, await (await fetch(design.fundo.src)).blob()); fundoCaminho = `${empresaId}/${id}-fundo.jpg`; } catch (err) { console.warn(err); }
+    }
+    const leve = design ? JSON.parse(JSON.stringify({ ...design, fundo: { ...design.fundo, src: null, caminho: fundoCaminho }, camadas: design.camadas.map((c) => (c.tipo === "logo" ? { ...c, src: null } : c)), logoSrc: null })) : null;
+    await db.doc(`empresas/${empresaId}/imagens/${id}`).set({ id, empresaId, caminho: `${empresaId}/${id}.jpg`, ideia: ideia || "", conceito: conceito || "", tipo: "auto", formato: formato || "vertical", legenda: "", editavel: !!leve, design: leve, criadoEm: new Date().toISOString() });
     return id;
   }
 
-  window.imagensIA = { gerarParaChat, salvarDoChat, empresas: empresasChat };
+  window.imagensIA = { gerarParaChat, salvarDoChat, novoFundo, empresas: empresasChat };
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", iniciar);
   else iniciar();
