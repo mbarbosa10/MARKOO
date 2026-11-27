@@ -2,7 +2,7 @@
 // A chave fica só na variável de ambiente OPENAI_API_KEY da Vercel.
 import { usuarioDoPedido } from "./_auth.js";
 
-const MODELO = process.env.OPENAI_IMAGE_MODEL || "gpt-image-1";
+const MODELO = process.env.OPENAI_IMAGE_MODEL || "gpt-image-2.5-flare";
 // Se o modelo não existir na conta, descobre um disponível (gpt-image mais novo; senão dall-e-3) e guarda enquanto a função estiver quente.
 let modeloDescoberto: string | null = null;
 async function descobrirModelo(chave: string, excluir: string): Promise<string | null> {
