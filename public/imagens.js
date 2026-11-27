@@ -528,21 +528,65 @@ Responda somente com JSON: {"opcoes":[{"conceito":"...","fundo":{...},"camadas":
     return r[0];
   }
 
-  // Guarda o arquivo pronto (JPG) e o desenho em camadas, para poder abrir e editar depois.
-  async function salvarDoChat({ empresaId, blob, design, ideia, conceito, formato }) {
+  // Guarda o arquivo pronto (JPG) e o desenho em camadas, com empresa, autor, data/hora e conversa.
+  // Com `id`, atualiza a mesma imagem em vez de criar outra.
+  async function salvarDoChat({ empresaId, blob, design, ideia, conceito, formato, conversaId, criadoPor, criadoPorNome, id: idExistente }) {
     const { db, storage } = await capacidades();
-    const id = novoId();
+    const id = idExistente || novoId();
+    const agora = new Date().toISOString();
     await storage.enviar(`${empresaId}/${id}.jpg`, blob);
     let fundoCaminho = "";
     if (design?.fundo?.src) {
       try { await storage.enviar(`${empresaId}/${id}-fundo.jpg`, await (await fetch(design.fundo.src)).blob()); fundoCaminho = `${empresaId}/${id}-fundo.jpg`; } catch (err) { console.warn(err); }
     }
     const leve = design ? JSON.parse(JSON.stringify({ ...design, fundo: { ...design.fundo, src: null, caminho: fundoCaminho }, camadas: design.camadas.map((c) => (c.tipo === "logo" ? { ...c, src: null } : c)), logoSrc: null })) : null;
-    await db.doc(`empresas/${empresaId}/imagens/${id}`).set({ id, empresaId, caminho: `${empresaId}/${id}.jpg`, ideia: ideia || "", conceito: conceito || "", tipo: "auto", formato: formato || "vertical", legenda: "", editavel: !!leve, design: leve, criadoEm: new Date().toISOString() });
+    const ref = db.doc(`empresas/${empresaId}/imagens/${id}`);
+    let criadoEm = agora, autor = { criadoPor: criadoPor || null, criadoPorNome: criadoPorNome || "" };
+    if (idExistente) {
+      try { const sn = await ref.get(); if (sn.exists) { const o = sn.data(); criadoEm = o.criadoEm || agora; autor = { criadoPor: o.criadoPor || autor.criadoPor, criadoPorNome: o.criadoPorNome || autor.criadoPorNome }; } } catch (err) { console.warn(err); }
+    }
+    await ref.set({ id, empresaId, caminho: `${empresaId}/${id}.jpg`, ideia: ideia || "", conceito: conceito || "", tipo: "auto", formato: formato || "vertical", legenda: "", editavel: !!leve, design: leve, conversaId: conversaId || null, ...autor, criadoEm, atualizadoEm: agora });
     return id;
   }
 
-  window.imagensIA = { gerarParaChat, salvarDoChat, novoFundo, empresas: empresasChat };
+  // Imagens salvas que pertencem a uma conversa (procura em todas as empresas).
+  async function listarDaConversa(conversaId) {
+    const { db, storage } = await capacidades();
+    const empresas = await empresasChat();
+    const saida = [];
+    await Promise.all(empresas.map(async (e) => {
+      try {
+        const snap = await db.collection(`empresas/${e.id}/imagens`).where("conversaId", "==", conversaId).get();
+        snap.docs.forEach((d) => saida.push({ ...d.data(), empresa: e.nome }));
+      } catch (err) { console.warn(err); }
+    }));
+    await Promise.all(saida.map(async (x) => { try { x.url = await storage.url(x.caminho); } catch { /* sem link */ } }));
+    return saida.sort((a, b) => String(b.criadoEm).localeCompare(String(a.criadoEm)));
+  }
+
+  const comoDataUrl = async (url) => {
+    try {
+      const b = await (await fetch(url)).blob();
+      return await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(b); });
+    } catch { return url; }
+  };
+
+  // Reabre uma imagem salva no editor: o fundo e o logo voltam a ser imagens.
+  async function reabrir(item) {
+    if (!item?.design) throw new Error("Esta imagem não tem camadas para editar.");
+    const { storage } = await capacidades();
+    const e = (await empresasChat()).find((x) => x.id === item.empresaId);
+    const d = JSON.parse(JSON.stringify(item.design));
+    if (d.fundo?.caminho) { try { d.fundo.src = await comoDataUrl(await storage.url(d.fundo.caminho)); } catch (err) { console.warn(err); } }
+    const logo = e?.logo ? await logoPequeno(e.logo) : null;
+    d.logoSrc = logo;
+    d.camadas.forEach((c) => { if (c.tipo === "logo") c.src = logo; });
+    d.camadas = d.camadas.filter((c) => c.tipo !== "logo" || c.src);
+    d.empresaId = item.empresaId; d.empresa = item.empresa || e?.nome || ""; d.salvoId = item.id; d.conversaId = item.conversaId || null; d.salva = true;
+    return d;
+  }
+
+  window.imagensIA = { gerarParaChat, salvarDoChat, listarDaConversa, reabrir, novoFundo, empresas: empresasChat };
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", iniciar);
   else iniciar();
