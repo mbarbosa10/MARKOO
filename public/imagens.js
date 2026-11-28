@@ -564,6 +564,17 @@ Responda somente com JSON: {"opcoes":[{"conceito":"...","fundo":{...},"camadas":
     return saida.sort((a, b) => String(b.criadoEm).localeCompare(String(a.criadoEm)));
   }
 
+  // Todos os criativos de uma empresa (do chat e da tela Imagens IA), do mais novo para o mais antigo.
+  async function listarDaEmpresa(empresaId) {
+    const { db, storage } = await capacidades();
+    const empresas = await empresasChat();
+    const nome = empresas.find((e) => e.id === empresaId)?.nome || "";
+    const snap = await db.collection(`empresas/${empresaId}/imagens`).orderBy("criadoEm", "desc").get();
+    const itens = snap.docs.map((d) => ({ ...d.data(), empresa: nome }));
+    await Promise.all(itens.map(async (x) => { try { x.url = await storage.url(x.caminho); } catch { /* sem link */ } }));
+    return itens;
+  }
+
   const comoDataUrl = async (url) => {
     try {
       const b = await (await fetch(url)).blob();
@@ -586,7 +597,7 @@ Responda somente com JSON: {"opcoes":[{"conceito":"...","fundo":{...},"camadas":
     return d;
   }
 
-  window.imagensIA = { gerarParaChat, salvarDoChat, listarDaConversa, reabrir, novoFundo, empresas: empresasChat };
+  window.imagensIA = { gerarParaChat, salvarDoChat, listarDaConversa, listarDaEmpresa, reabrir, novoFundo, empresas: empresasChat };
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", iniciar);
   else iniciar();

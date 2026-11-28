@@ -50,6 +50,7 @@
       <button class="block cursor-pointer appearance-none rounded-md border-0 bg-transparent px-3 py-2 text-left font-sans text-sm text-text hover:bg-surface-hover focus-visible:bg-surface-hover [&[hidden]]:hidden" type="button" role="menuitem" data-um="equipe" hidden>Equipe</button>
       <button class="block cursor-pointer appearance-none rounded-md border-0 bg-transparent px-3 py-2 text-left font-sans text-sm text-error hover:bg-surface-hover focus-visible:bg-surface-hover [&[hidden]]:hidden" type="button" role="menuitem" data-um="sair">Sair</button>
     </div>
+    <dialog class="dlg h-screen w-screen max-h-full max-w-full" id="dlgEd" aria-label="Editar criativo"><div class="h-full w-full" id="dlgEdHost"></div></dialog>
     <dialog class="dlg" id="dlgCfg" aria-labelledby="dlgCfgT"><div class="w-full p-card"><h2 id="dlgCfgT" class="mb-2 text-xl font-semibold">Configurações</h2>
       <div class="flex items-center justify-between gap-3 border-0 border-t border-solid border-border py-3"><div><strong>Aparência</strong><div class="muted">Claro, escuro ou o mesmo do seu aparelho.</div></div><div class="flex gap-1 px-2 pb-2 pt-1" role="group" aria-label="Aparência" style="min-width:230px"><button class="flex-1 cursor-pointer appearance-none rounded-md border border-solid border-border bg-transparent px-1 py-2 text-center font-sans text-xs text-text aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-ink" type="button" data-tema-op="claro">Claro</button><button class="flex-1 cursor-pointer appearance-none rounded-md border border-solid border-border bg-transparent px-1 py-2 text-center font-sans text-xs text-text aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-ink" type="button" data-tema-op="escuro">Escuro</button><button class="flex-1 cursor-pointer appearance-none rounded-md border border-solid border-border bg-transparent px-1 py-2 text-center font-sans text-xs text-text aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-ink" type="button" data-tema-op="sistema">Sistema</button></div></div>
       <div class="flex items-center justify-between gap-3 border-0 border-t border-solid border-border py-3"><div><strong>Mark passeando</strong><div class="muted">O mascote que anda pela tela.</div></div><button class="b" id="btnMark" type="button" aria-pressed="true">Esconder o Mark</button></div>
@@ -2211,7 +2212,7 @@ function irHome(){ state.atual = null; state.versoes = []; state.erro = null; st
 
 /* ---------------- Chat (Início): conversa com o agente, salva por usuário ---------------- */
 const chat = { atual: null, lista: [], nome: "", texto: "", planos: {}, painel: false, mem: {} };
-const chatVazia = () => ({ id: null, titulo: "", msgs: [], criadoEm: null, erro: null, busy: false, empresaId: null, memIdx: 0 });
+const chatVazia = () => ({ id: null, titulo: "", msgs: [], criadoEm: null, erro: null, busy: false, empresaId: null, memIdx: 0, painelPref: null });
 chat.atual = chatVazia();
 const CHAT_SUG = [
   { t: "Criar uma campanha de Meta Ads", ir: 1, i: '<path d="M3.5 8.5v3a1 1 0 0 0 1 1H6l5 3.5v-12L6 7.5H4.5a1 1 0 0 0-1 1zM14 7.5a3.5 3.5 0 0 1 0 5"/>' },
@@ -2324,7 +2325,8 @@ const chatInterno = (m, i, ult, busy) => m.content ? chatMd(chatTira(m.content))
 const chatMsgHtml = (m, i, ult, busy) => m.role === "user"
   ? `<div class="m u">${esc(m.content)}</div>`
   : `<div class="m a" data-i="${i}">${chatInterno(m, i, ult, busy)}</div>`;
-const chatTopo = (c, flutua) => `<div class="${flutua ? "absolute inset-x-0 top-0 " : ""}flex shrink-0 items-center justify-between gap-3 px-page py-3"><label class="inline-flex min-w-0 items-center gap-2 rounded-full border border-solid border-border bg-background px-3 py-2 text-sm text-text-muted"><span class="h-2 w-2 flex-none rounded-full bg-brand" aria-hidden="true"></span><span class="flex-none">Clientes ativos ·</span><select data-chat-emp aria-label="Empresa deste chat" class="min-w-0 max-w-full cursor-pointer appearance-none truncate border-0 bg-transparent p-0 font-sans text-sm font-medium text-text focus-visible:outline-none"><option value="">${soc.empresas.length ? "Detectar pela conversa" : "Nome do cliente"}</option>${soc.empresas.map(e => `<option value="${esc(e.id)}" ${e.id === c.empresaId ? "selected" : ""}>${esc(e.nome || "Sem nome")}</option>`).join("")}</select><svg class="flex-none" viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 8 4 4 4-4"/></svg></label>${chatPainelItens(c).length || chatGalItens(c).length ? `<button type="button" data-chat="acao" data-op="painel-abrir" title="Abrir o painel de imagens" aria-label="Abrir o painel de imagens" class="grid h-8 w-8 cursor-pointer appearance-none place-items-center rounded-md border-0 bg-transparent text-text-muted hover:bg-surface-hover hover:text-text"><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="13" height="13" rx="2.5"/><path d="M12 3.5v13M5.5 13l2.5-3 2 2"/></svg></button>` : ""}</div>`;
+const chatCriativosN = c => Math.max(chatGalItens(c).length, chatEditavel(c).length);
+const chatTopo = (c, flutua) => `<div class="${flutua ? "absolute inset-x-0 top-0 " : ""}flex shrink-0 items-center justify-between gap-3 px-page py-3"><label class="inline-flex min-w-0 items-center gap-2 rounded-full border border-solid border-border bg-background px-3 py-2 text-sm text-text-muted"><span class="h-2 w-2 flex-none rounded-full bg-brand" aria-hidden="true"></span><span class="flex-none">Clientes ativos ·</span><select data-chat-emp aria-label="Empresa deste chat" class="min-w-0 max-w-full cursor-pointer appearance-none truncate border-0 bg-transparent p-0 font-sans text-sm font-medium text-text focus-visible:outline-none"><option value="">${soc.empresas.length ? "Detectar pela conversa" : "Nome do cliente"}</option>${soc.empresas.map(e => `<option value="${esc(e.id)}" ${e.id === c.empresaId ? "selected" : ""}>${esc(e.nome || "Sem nome")}</option>`).join("")}</select><svg class="flex-none" viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 8 4 4 4-4"/></svg></label>${chatCriativosN(c) ? `<button type="button" data-chat="acao" data-op="painel-alternar" aria-pressed="${chat.painel}" title="${chat.painel ? "Fechar" : "Abrir"} os criativos" class="inline-flex cursor-pointer appearance-none items-center gap-2 rounded-md border border-solid border-border bg-background px-3 py-2 font-sans text-sm font-medium text-text hover:bg-surface-hover aria-pressed:border-brand aria-pressed:bg-brand-soft aria-pressed:text-brand"><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="13" height="13" rx="2.5"/><path d="M12 3.5v13"/></svg>Criativos<span class="rounded-full bg-brand px-2 text-xs font-semibold text-brand-ink">${chatCriativosN(c)}</span></button>` : ""}</div>`;
 function viewHome(){
   const c = chat.atual, vazio = !c.msgs.length;
   const comp = `<form class="chat-comp" id="chatForm" autocomplete="off"><textarea id="chatTxt" rows="1" placeholder="${vazio ? "Como posso ajudar você hoje?" : "Responder…"}" aria-label="Mensagem para o agente">${esc(chat.texto)}</textarea><div class="chat-comp-b"><span></span><button class="b chat-env" type="submit" id="chatEnv" aria-label="Enviar mensagem" ${c.busy ? "disabled" : ""}><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 16V4.5M5 9l5-4.5L15 9"/></svg></button></div></form>`;
@@ -2365,7 +2367,7 @@ async function chatEnviar(txt){
 }
 async function chatSalvar(c){
   const msgs = c.msgs.map(({ designs, ...x }) => x.acao && ["gerando", "criando"].includes(x.acao.estado) ? { ...x, acao: { ...x.acao, estado: "proposta" } } : x);
-  const doc = { id: c.id, titulo: c.titulo, msgs, criadoEm: c.criadoEm, atualizadoEm: nowIso(), por: me, empresaId: c.empresaId || null, memIdx: c.memIdx || 0 };
+  const doc = { id: c.id, titulo: c.titulo, msgs, criadoEm: c.criadoEm, atualizadoEm: nowIso(), por: me, empresaId: c.empresaId || null, memIdx: c.memIdx || 0, painelPref: c.painelPref || null };
   chat.lista = [doc, ...chat.lista.filter(x => x.id !== c.id)];
   chatListaPinta();
   if (db) { try { await db.doc("conversas/" + c.id).set(JSON.parse(JSON.stringify(doc))); } catch (e) { console.warn("conversa", e); } }
@@ -2382,8 +2384,8 @@ function chatOuvir(){
     chatListaPinta();
   }, err => console.warn("conversas", err));
 }
-function chatNova(){ if (!chat.atual.msgs.length && state.etapa === "home" && !chat.atual.erro) { $("#chatTxt")?.focus(); return; } chatMemorizar(chat.atual); chat.atual = chatVazia(); chat.texto = ""; irHome(); }
-function chatAbrir(id){ const x = chat.lista.find(y => y.id === id); if (!x) return; if (chat.atual.id !== id) chatMemorizar(chat.atual); chat.atual = { ...chatVazia(), id: x.id, titulo: x.titulo, msgs: structuredClone(x.msgs), criadoEm: x.criadoEm, empresaId: x.empresaId || null, memIdx: x.memIdx ?? x.msgs.length }; chat.texto = ""; chat.painel = true; chat.aba = "imagens"; chat.gal = { conv: id, itens: [], carregando: true }; irHome(); chatGaleriaCarregar(chat.atual); }
+function chatNova(){ if (!chat.atual.msgs.length && state.etapa === "home" && !chat.atual.erro) { $("#chatTxt")?.focus(); return; } chatMemorizar(chat.atual); chat.atual = chatVazia(); chat.texto = ""; chat.painel = false; irHome(); }
+function chatAbrir(id){ const x = chat.lista.find(y => y.id === id); if (!x) return; if (chat.atual.id !== id) chatMemorizar(chat.atual); chat.atual = { ...chatVazia(), id: x.id, titulo: x.titulo, msgs: structuredClone(x.msgs), criadoEm: x.criadoEm, empresaId: x.empresaId || null, memIdx: x.memIdx ?? x.msgs.length, painelPref: x.painelPref || null }; chat.texto = ""; chat.painel = x.painelPref !== "fechado"; chat.aba = "imagens"; chat.gal = { conv: id, itens: [], carregando: true }; irHome(); chatGaleriaCarregar(chat.atual); }
 async function chatApagar(id){
   const x = chat.lista.find(y => y.id === id); if (!x || !confirm(`Apagar a conversa "${x.titulo || "sem título"}"?`)) return;
   chat.lista = chat.lista.filter(y => y.id !== id); chatListaPinta();
@@ -2399,9 +2401,10 @@ let meuNomeCache = null;
 async function meuNome(){ if (meuNomeCache) return meuNomeCache; try { const p = await user?.profiles?.([me]); meuNomeCache = p?.[me]?.name || ""; } catch {} return meuNomeCache || "Usuário"; }
 async function chatGaleriaCarregar(c){
   if (!c?.id || !window.imagensIA?.listarDaConversa) return;
+  const antes = chatCriativosN(c);
   chat.gal = { conv: c.id, itens: chatGalItens(c), carregando: true };
   try { chat.gal = { conv: c.id, itens: await window.imagensIA.listarDaConversa(c.id) }; } catch (e) { console.warn("galeria", e); chat.gal = { conv: c.id, itens: [] }; }
-  if (chat.atual === c && state.etapa === "home") chatPintaPainel();
+  if (chat.atual === c && state.etapa === "home") { if (chatCriativosN(c) !== antes) render(); else chatPintaPainel(); }
 }
 // Salva cada opção gerada no banco (empresa, autor, data/hora e conversa) sem travar a tela.
 async function chatSalvarImagens(c, designs){
@@ -2417,12 +2420,14 @@ async function chatSalvarImagens(c, designs){
 }
 function chatGaleriaHtml(c){
   const g = chat.gal, itens = chatGalItens(c);
-  const lista = itens.length ? `<div class="gal-g">${itens.map((x, k) => `<div class="gal-it">${x.url ? `<img src="${esc(x.url)}" alt="${esc(x.conceito || x.ideia || "Imagem")}" loading="lazy">` : ""}<strong>${esc(x.conceito || x.ideia || "Imagem")}</strong><span>${esc(x.empresa || "")} · ${esc(x.criadoPorNome || "—")}<br>${esc(fmtData(x.criadoEm))}</span><div class="gal-bt">${x.editavel ? `<button class="b sm" type="button" data-chat="acao" data-op="gal-editar" data-k="${k}">Editar</button>` : ""}<button class="b sm" type="button" data-chat="acao" data-op="gal-baixar" data-k="${k}">Baixar</button></div></div>`).join("")}</div>` : `<p class="muted">${g?.carregando ? "Carregando as imagens…" : "Nenhuma imagem salva nesta conversa ainda."}</p>`;
-  return `<div class="gal"><div class="gal-top"><h3>Imagens da conversa</h3><button class="b" type="button" data-chat="acao" data-op="painel-fechar">Fechar</button></div>${lista}</div>`;
+  const lista = itens.length ? itens.map((x, k) => `<div class="flex gap-3 rounded-lg border border-solid border-border bg-surface p-3">${x.url ? `<img src="${esc(x.url)}" alt="${esc(x.conceito || x.ideia || "Imagem")}" loading="lazy" class="aspect-[4/5] w-16 flex-none rounded-md object-cover">` : ""}<div class="flex min-w-0 flex-1 flex-col gap-1"><strong class="truncate text-sm font-semibold">${esc(x.conceito || x.ideia || "Imagem")}</strong><span class="text-xs text-text-muted">${esc(fmtData(x.criadoEm))} · ${esc(x.criadoPorNome || "—")}</span><div class="mt-auto flex gap-2">${x.editavel ? `<button class="b sm" type="button" data-chat="acao" data-op="gal-editar" data-k="${k}">Editar</button>` : ""}<button class="b sm ghost" type="button" data-chat="acao" data-op="gal-baixar" data-k="${k}">Baixar</button></div></div></div>`).join("") : `<p class="text-sm text-text-muted">${g?.carregando ? "Carregando as imagens…" : "Nenhuma imagem salva nesta conversa ainda."}</p>`;
+  return `<div class="flex flex-col gap-4"><div class="flex items-start justify-between gap-3"><div class="flex flex-col"><h3 class="text-base font-semibold">Criativos da conversa</h3><span class="text-xs text-text-muted">Os mais novos primeiro · ${itens.length} no total</span></div><button class="b sm" type="button" data-chat="acao" data-op="painel-fechar">Fechar</button></div><div class="flex flex-col gap-3">${lista}</div></div>`;
 }
+// Abrir ou fechar pelo botão vira a preferência da conversa: o painel abre sozinho nas gerações novas até alguém fechá-lo.
+function chatPainelDefinir(ab){ const c = chat.atual; chat.painel = ab; c.painelPref = ab ? "aberto" : "fechado"; if (c.id) chatSalvar(c); render(); }
 function chatEditorOpcoes(){
   return {
-    fechar: () => { chat.painel = false; chatPintaPainel(); },
+    fechar: () => { chatPainelDefinir(false); },
     baixar: async (blob, nome) => { if (!downloads) throw new Error("Esta visualização não permite baixar arquivos."); await downloads.save({ filename: nome, data: blob }); },
     novoFundo: d => window.imagensIA.novoFundo(d),
     salvar: async (d, blob) => { d.salvoId = await window.imagensIA.salvarDoChat({ empresaId: d.empresaId, blob, design: d, ideia: d.ideia, conceito: d.conceito, formato: d.formato, conversaId: d.conversaId || chat.atual.id || null, criadoPor: me, criadoPorNome: await meuNome(), id: d.salvoId }); chatGaleriaCarregar(chat.atual); },
@@ -2450,8 +2455,9 @@ function chatPintaMsg(i){
 }
 async function chatAcao(op, i, k){
   const c = chat.atual;
-  if (op === "painel-fechar") { chat.painel = false; return chatPintaPainel(); }
-  if (op === "painel-abrir") { chat.painel = true; chat.aba = "editor"; return chatPintaPainel(); }
+  if (op === "painel-fechar") return chatPainelDefinir(false);
+  if (op === "painel-abrir") { chat.aba = chatGalItens(c).length ? "imagens" : "editor"; return chatPainelDefinir(true); }
+  if (op === "painel-alternar") { if (!chat.painel) chat.aba = chatGalItens(c).length ? "imagens" : "editor"; return chatPainelDefinir(!chat.painel); }
   if (op === "aba-editor" || op === "aba-imagens") { chat.aba = op === "aba-imagens" ? "imagens" : "editor"; return chatPintaPainel(); }
   if (op === "gal-editar") {
     const it = chatGalItens(c)[k]; if (!it) return;
@@ -2493,7 +2499,7 @@ async function chatAcao(op, i, k){
     a.estado = "gerando"; a.erro = null; chatPintaMsg(i); window.markPet?.reage("pensa");
     try {
       const r = await window.imagensIA.gerarParaChat(a);
-      m.designs = r.designs; r.designs.forEach(d => { d.conversaId = c.id || null; }); chatSalvarImagens(c, r.designs); a.empresaId = r.empresaId; a.empresa = r.empresa; a.estado = "pronto"; chat.painel = true; a.formatoReal = r.formato; a.erro = r.aviso || r.designs.map(d => d.aviso).find(Boolean) || null;
+      m.designs = r.designs; r.designs.forEach(d => { d.conversaId = c.id || null; }); chatSalvarImagens(c, r.designs); a.empresaId = r.empresaId; a.empresa = r.empresa; a.estado = "pronto"; chat.painel = c.painelPref !== "fechado"; a.formatoReal = r.formato; a.erro = r.aviso || r.designs.map(d => d.aviso).find(Boolean) || null;
       chat.edEstado = chat.edEstado || {}; chat.edEstado.sel = r.designs[0]?.id; chat.edEstado.camada = "fundo"; chat.aba = "editor";
       window.markPet?.reage("ok");
     } catch (e) { console.warn(e); a.estado = "proposta"; a.erro = e?.message || "Não consegui gerar as imagens."; window.markPet?.reage("erro"); }
@@ -2663,7 +2669,7 @@ $("#btnNew").addEventListener("click", () => novoPlano(false));
 /* ---------------- Social Mídia ---------------- */
 // Business Design: cadastro das empresas (marca, público, tom, cores, logo).
 // Cronogramas: o agente monta a estratégia e um post por data; a página desenha as artes em SVG e baixa em PNG.
-const soc = { empresas: [], memCronos: {}, form: null, empresaId: null, cronos: null, cronoId: null, postAberto: null, busy: null, erro: null, ajuste: {}, ajustando: null, excluir: null, excluirCrono: null, slide: {}, copiado: null, novo: null, preenchendo: false, aviso: null };
+const soc = { empresas: [], memCronos: {}, form: null, empresaId: null, cronos: null, cronoId: null, postAberto: null, busy: null, erro: null, ajuste: {}, ajustando: null, excluir: null, excluirCrono: null, slide: {}, copiado: null, novo: null, preenchendo: false, aviso: null, aba: "identidade", crit: { empresaId: null, itens: [], carregando: false, filtro: "todos", conv: "", erro: null } };
 const FORMATOS = { feed: "Post", carrossel: "Carrossel", reels: "Reels", story: "Story" };
 const POST_ST = { ideia: "Ideia", aprovado: "Aprovado", agendado: "Agendado", publicado: "Publicado" };
 const FONTES = {
@@ -2905,8 +2911,13 @@ const avatarEmp = e => e.logo ? `<img class="emp-logo" src="${esc(e.logo)}" alt=
 function viewEmpresas(){
   const f = soc.form;
   const fld = ([k, l, h, area]) => `<label class="f ${area ? "full" : ""}">${esc(l)}${h ? ` <small>${esc(h)}</small>` : ""}${area ? `<textarea data-emp="${k}" rows="3">${esc(f[k])}</textarea>` : `<input data-emp="${k}" value="${esc(f[k])}">`}</label>`;
-  const form = f ? `<div class="panel stack" id="empForm">
-    <div class="row between"><h2>${soc.empresas.some(e => e.id === f.id) ? "Editar empresa" : "Cadastrar empresa"}</h2><button class="b sm ghost" type="button" data-soc="cancelar">Cancelar</button></div>
+  const existente = !!f && soc.empresas.some(e => e.id === f.id);
+  const abaCrit = existente && soc.aba === "criativos";
+  const cab = existente ? `<nav class="flex items-center gap-2 text-sm text-text-muted" aria-label="Você está em"><button type="button" class="cursor-pointer appearance-none border-0 bg-transparent p-0 font-sans text-sm text-text-muted hover:text-text" data-soc="cancelar">Business Design</button><span aria-hidden="true">›</span><strong class="font-medium text-text">${esc(f.nome || "Empresa")}</strong></nav>
+    <div class="flex flex-wrap items-center gap-3">${avatarEmp(f)}<div class="flex min-w-0 flex-col"><h1 class="text-xl font-semibold">${esc(f.nome || "Sem nome")}</h1><span class="text-sm text-text-muted">${esc([f.segmento, f.cidade].filter(Boolean).join(" · ") || "Sem segmento")}</span></div></div>
+    <div class="flex gap-1 border-0 border-b border-solid border-border" role="tablist">${[["identidade", "Identidade"], ["criativos", `Criativos${soc.crit.empresaId === f.id && !soc.crit.carregando ? ` <span class="rounded-full bg-surface-soft px-2 text-xs font-semibold">${soc.crit.itens.length}</span>` : ""}`]].map(([k, t]) => `<button type="button" role="tab" aria-selected="${soc.aba === k}" data-soc="aba" data-aba="${k}" class="cursor-pointer appearance-none border-0 border-b-2 border-solid bg-transparent px-4 py-3 font-sans text-sm font-medium ${soc.aba === k ? "border-brand text-brand" : "border-transparent text-text-muted hover:text-text"}">${t}</button>`).join("")}<button type="button" role="tab" aria-selected="false" data-soc="cronos" data-id="${esc(f.id)}" class="cursor-pointer appearance-none border-0 border-b-2 border-solid border-transparent bg-transparent px-4 py-3 font-sans text-sm font-medium text-text-muted hover:text-text">Cronogramas</button></div>` : "";
+  const form = f && !abaCrit ? `<div class="panel stack" id="empForm">
+    <div class="row between"><h2>${existente ? "Identidade da empresa" : "Cadastrar empresa"}</h2><button class="b sm ghost" type="button" data-soc="cancelar">Cancelar</button></div>
     <div class="grid2">${EMP_CAMPOS.map(fld).join("")}</div>
     <h3>Identidade visual</h3>
     <div class="grid2">
@@ -2925,10 +2936,37 @@ function viewEmpresas(){
       <div class="row" style="gap:12px;align-items:center">${avatarEmp(e)}<div class="stack" style="gap:2px;min-width:0"><strong class="t">${esc(e.nome || "Sem nome")}</strong><span class="muted s">${esc([e.segmento, e.cidade].filter(Boolean).join(" · ") || "Sem segmento")}</span></div></div>
       <div class="row between">${swatches(e.cores)}<span class="muted s">${e.canvaKit ? "Canva: " + esc(e.canvaKitNome || "Brand Kit") + " · " : ""}${e.postsSemana || 3} posts/semana</span></div>
       ${soc.excluir === e.id ? `<div class="state-big bad" role="alert"><span>Excluir ${esc(e.nome)} e todos os cronogramas dela?</span><button class="b sm danger" type="button" data-soc="excluir-sim" data-id="${e.id}">Excluir</button><button class="b sm ghost" type="button" data-soc="excluir-nao">Cancelar</button></div>`
-        : `<div class="row" style="gap:6px;flex-wrap:wrap"><button class="b sm primary" type="button" data-soc="cronos" data-id="${e.id}">Cronogramas</button><button class="b sm" type="button" data-soc="editar" data-id="${e.id}">Editar</button><button class="b sm ghost" type="button" data-soc="excluir" data-id="${e.id}">Excluir</button></div>`}
+        : `<div class="row" style="gap:6px;flex-wrap:wrap"><button class="b sm primary" type="button" data-soc="cronos" data-id="${e.id}">Cronogramas</button><button class="b sm" type="button" data-soc="criativos" data-id="${e.id}">Criativos</button><button class="b sm" type="button" data-soc="editar" data-id="${e.id}">Editar</button><button class="b sm ghost" type="button" data-soc="excluir" data-id="${e.id}">Excluir</button></div>`}
     </article>`).join("")}</div>` : (f ? "" : `<div class="state-big">Nenhuma empresa cadastrada ainda. Cadastre a primeira para o agente montar cronogramas e artes.</div>`);
-  return `<div class="intro"><div class="stack" style="gap:6px"><h1 class="hero">Business Design</h1><p class="muted">As empresas que a agência atende. O agente usa estes dados para montar o cronograma e as artes de cada uma.</p></div>${f ? "" : `<button class="b primary" type="button" data-soc="nova">Cadastrar empresa</button>`}</div>
-    ${soc.erro ? `<div class="state-big bad" role="alert">${esc(soc.erro)}</div>` : ""}${form}${soc.empresas.length ? `<div class="panel stack">${lista}</div>` : lista}${viewKits()}`;
+  return `${existente ? "" : `<div class="intro"><div class="stack" style="gap:6px"><h1 class="hero">Business Design</h1><p class="muted">As empresas que a agência atende. O agente usa estes dados para montar o cronograma e as artes de cada uma.</p></div>${f ? "" : `<button class="b primary" type="button" data-soc="nova">Cadastrar empresa</button>`}</div>`}
+    ${soc.erro ? `<div class="state-big bad" role="alert">${esc(soc.erro)}</div>` : ""}${existente ? `<div class="flex flex-col gap-4">${cab}</div>${abaCrit ? viewCriativosEmp() : form}` : `${form}${soc.empresas.length ? `<div class="panel stack">${lista}</div>` : lista}${viewKits()}`}`;
+}
+const critFiltrados = () => { const k = soc.crit; return k.itens.filter(x => (k.filtro === "chat" ? !!x.conversaId : k.filtro === "ia" ? !x.conversaId : true) && (!k.conv || x.conversaId === k.conv)); };
+const critConversaTitulo = id => (chat.lista.find(c => c.id === id)?.titulo || "Conversa sem título");
+function viewCriativosEmp(){
+  const k = soc.crit, todos = k.itens, lista = critFiltrados();
+  const convs = [...new Set(todos.map(x => x.conversaId).filter(Boolean))];
+  const chip = (v, t) => `<button type="button" data-soc="crit-filtro" data-v="${v}" aria-pressed="${k.filtro === v}" class="cursor-pointer appearance-none rounded-full border border-solid border-border bg-background px-3 py-2 font-sans text-sm font-medium text-text hover:bg-surface-hover aria-pressed:border-brand aria-pressed:bg-brand-soft aria-pressed:text-brand">${t}</button>`;
+  const barra = `<div class="flex flex-wrap items-center gap-2">${chip("todos", "Todos")}${chip("chat", "Do chat")}${chip("ia", "Imagens IA")}${convs.length ? `<select data-crit-conv aria-label="Filtrar por conversa" class="ml-auto w-auto min-w-menu"><option value="">Todas as conversas</option>${convs.map(id => `<option value="${esc(id)}" ${k.conv === id ? "selected" : ""}>${esc(critConversaTitulo(id))}</option>`).join("")}</select>` : ""}</div>`;
+  let corpo;
+  if (k.carregando) corpo = `<span class="flex items-center gap-2"><span class="spinner" aria-hidden="true"></span><span class="text-sm text-text-muted">Carregando os criativos…</span></span>`;
+  else if (k.erro) corpo = `<div class="state-big bad" role="alert">${esc(k.erro)}</div>`;
+  else if (!todos.length) corpo = `<div class="state-big">Nenhum criativo desta empresa ainda. Crie imagens no chat ou em Imagens IA escolhendo ${esc(soc.form?.nome || "a empresa")} e elas aparecem aqui.</div>`;
+  else if (!lista.length) corpo = `<div class="state-big">Nenhum criativo com esse filtro.</div>`;
+  else corpo = `<div class="grid grid-cols-2 gap-4 md:grid-cols-4">${lista.map(x => `<article class="flex flex-col overflow-hidden rounded-lg border border-solid border-border bg-surface shadow-sm">${x.url ? `<img src="${esc(x.url)}" alt="${esc(x.conceito || x.ideia || "Criativo")}" loading="lazy" class="aspect-[4/5] w-full object-cover">` : `<div class="aspect-[4/5] w-full bg-surface-soft"></div>`}<div class="flex flex-1 flex-col gap-1 p-3"><strong class="truncate text-sm font-semibold">${esc(x.conceito || x.ideia || "Criativo")}</strong><span class="truncate text-xs text-text-muted">${esc(x.criadoPorNome || "—")} · ${esc(fmtData(x.criadoEm))}</span>${x.conversaId ? `<button type="button" data-soc="crit-conversa" data-conv="${esc(x.conversaId)}" class="cursor-pointer appearance-none truncate border-0 bg-transparent p-0 text-left font-sans text-xs text-brand hover:underline">Conversa: ${esc(critConversaTitulo(x.conversaId))}</button>` : `<span class="text-xs text-text-muted">Imagens IA</span>`}<div class="mt-auto flex gap-2 pt-2">${x.editavel ? `<button class="b sm" type="button" data-soc="crit-editar" data-id="${esc(x.id)}">Editar</button>` : ""}<button class="b sm ghost" type="button" data-soc="crit-baixar" data-id="${esc(x.id)}">Baixar</button></div></div></article>`).join("")}</div>`;
+  return `<div class="panel stack"><div class="flex flex-col"><h2>Criativos de ${esc(soc.form?.nome || "empresa")}</h2><span class="text-sm text-text-muted">Tudo o que foi criado para esta empresa, no chat ou em Imagens IA.</span></div>${barra}${corpo}</div>`;
+}
+async function critCarregar(empresaId){
+  const k = soc.crit; k.empresaId = empresaId; k.carregando = true; k.erro = null; k.itens = []; render();
+  try { const r = await window.imagensIA.listarDaEmpresa(empresaId); if (soc.crit.empresaId === empresaId) k.itens = r; }
+  catch (e) { console.warn(e); k.erro = "Não consegui carregar os criativos: " + (e?.message || e); }
+  k.carregando = false; if (soc.crit.empresaId === empresaId) render();
+}
+function critEditorAbrir(d){
+  const dlg = $("#dlgEd"), host = $("#dlgEdHost"); host.innerHTML = ""; dlg.showModal();
+  const op = chatEditorOpcoes();
+  const ed = window.markEditor.criar(host, { ...op, fechar: () => { dlg.close(); host.innerHTML = ""; critCarregar(soc.crit.empresaId); }, salvar: async (dd, blob) => { dd.salvoId = await window.imagensIA.salvarDoChat({ empresaId: dd.empresaId, blob, design: dd, ideia: dd.ideia, conceito: dd.conceito, formato: dd.formato, conversaId: dd.conversaId || null, criadoPor: me, criadoPorNome: await meuNome(), id: dd.salvoId }); } }, {});
+  ed.definir([d]);
 }
 function viewKits(){
   if (!mcp) return "";
@@ -3191,6 +3229,7 @@ document.addEventListener("change", async ev => {
   if (t.dataset.emp && soc.form) { soc.form[t.dataset.emp] = t.dataset.emp === "postsSemana" ? +t.value : t.value; if (t.dataset.emp === "fonte" || t.dataset.emp === "nome") atualizarPrevia(); }
   if (t.dataset.empFmt && soc.form) { const s = new Set(soc.form.formatos || []); t.checked ? s.add(t.dataset.empFmt) : s.delete(t.dataset.empFmt); soc.form.formatos = Object.keys(FORMATOS).filter(k => s.has(k)); }
   if (t.matches("[data-emp-logo]") && soc.form && t.files?.[0]) { try { soc.form.logo = await lerLogo(t.files[0]); soc.erro = null; await coresDaLogo(); } catch(e){ soc.erro = "Não consegui ler esta imagem. Use PNG, JPG ou WEBP."; } render(); }
+  if (t.matches("[data-crit-conv]")) { soc.crit.conv = t.value; return render(); }
   if (t.matches("[data-soc-emp]")) { soc.empresaId = t.value; const e = empAtual(); soc.novo = { ...(soc.novo || {}), por: e?.postsSemana || 3 }; soc.erro = null; render(); await carregarCronos(); }
   if (t.matches("[data-soc-cfg]")) { soc.novo = { inicio: $("#sc_inicio")?.value, semanas: +$("#sc_semanas")?.value, por: +$("#sc_por")?.value, foco: $("#sc_foco")?.value || "" }; render(); }
   if (t.dataset.socStatus) { const c = cronoAtual(), p = c?.posts.find(x => x.id === t.dataset.socStatus); if (p) { p.status = t.value; try { await socStore.salvarCrono(c); } catch(e){ soc.erro = "Não consegui salvar o status."; } render(); } }
@@ -3203,8 +3242,14 @@ document.addEventListener("click", async ev => {
   if (a === "kit-empresa") { const k = canva.kits?.find(x => x.id === id); if (!k) return; soc.form = { ...empVazia(), nome: k.nome, canvaKit: k.id, canvaKitNome: k.nome }; soc.erro = null; render(); return $("#empForm")?.scrollIntoView({ block: "start" }); }
   if (a === "canva") return criarNoCanva(id);
   if (a === "canva-png") return canvaPng(id);
-  if (a === "editar") { const e = soc.empresas.find(x => x.id === id); if (e) { soc.form = structuredClone(e); soc.erro = null; soc.aviso = null; render(); canvaKits(); $("#empForm")?.scrollIntoView({ block: "start" }); } return; }
-  if (a === "cancelar") { soc.form = null; soc.erro = null; return render(); }
+  if (a === "editar") { const e = soc.empresas.find(x => x.id === id); if (e) { soc.aba = "identidade"; soc.form = structuredClone(e); soc.erro = null; soc.aviso = null; render(); canvaKits(); $("#empForm")?.scrollIntoView({ block: "start" }); } return; }
+  if (a === "cancelar") { soc.form = null; soc.erro = null; soc.aba = "identidade"; return render(); }
+  if (a === "aba") { soc.aba = t.dataset.aba; if (soc.aba === "criativos" && soc.form && soc.crit.empresaId !== soc.form.id) return critCarregar(soc.form.id); return render(); }
+  if (a === "criativos") { const e = soc.empresas.find(x => x.id === id); if (!e) return; soc.form = structuredClone(e); soc.erro = null; soc.aviso = null; soc.aba = "criativos"; soc.crit.filtro = "todos"; soc.crit.conv = ""; return critCarregar(id); }
+  if (a === "crit-filtro") { soc.crit.filtro = t.dataset.v; return render(); }
+  if (a === "crit-conversa") { chatAbrir(t.dataset.conv); return irHome(); }
+  if (a === "crit-baixar") { const it = soc.crit.itens.find(x => x.id === id); if (!it?.url || !downloads) return; try { const blob = await (await fetch(it.url)).blob(); await downloads.save({ filename: `${(it.conceito || "imagem").toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 40) || "imagem"}.jpg`, data: blob }); } catch (e) { console.warn(e); } return; }
+  if (a === "crit-editar") { const it = soc.crit.itens.find(x => x.id === id); if (!it) return; try { critEditorAbrir(await window.imagensIA.reabrir(it)); } catch (e) { console.warn(e); soc.crit.erro = e?.message || "Não consegui abrir a imagem."; render(); } return; }
   if (a === "cores-logo") { await coresDaLogo(); return render(); }
   if (a === "brand-ia") return brandComIA();
   if (a === "logo-tirar") { if (soc.form) soc.form.logo = ""; return render(); }
