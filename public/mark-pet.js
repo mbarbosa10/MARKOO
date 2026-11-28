@@ -160,7 +160,7 @@
 
   function definir(v) {
     ligado = !!v; el.hidden = !ligado; document.body.classList.toggle("mark-on", ligado); sincroniza();
-    const b = $("#btnMark"); if (b) { b.setAttribute("aria-pressed", String(ligado)); b.title = ligado ? "Esconder o Mark" : "Chamar o Mark"; }
+    const b = $("#btnMark"); if (b) { b.setAttribute("aria-pressed", String(ligado)); b.title = b.textContent = ligado ? "Esconder o Mark" : "Chamar o Mark"; }
     try { localStorage.setItem("markoo.mark", ligado ? "1" : "0"); } catch {}
     if (ligado) { py = -200; reposiciona(); ciclo(); }
   }

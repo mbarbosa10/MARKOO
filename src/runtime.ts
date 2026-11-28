@@ -56,12 +56,14 @@ async function iniciarAcesso(): Promise<Session> {
     if (evento === "SIGNED_OUT") location.reload();
   });
   await salvarPerfil(sessao);
-  const barra = document.createElement("div");
-  const vaga = document.getElementById("userSlot");
-  barra.style.cssText = vaga ? "display:flex;gap:8px;flex-wrap:wrap" : "position:fixed;right:16px;bottom:16px;z-index:9000;display:flex;gap:8px";
-  (vaga || document.body).appendChild(barra);
-  if (eu.papel === "dono") botaoEquipe(barra);
-  botaoSair(barra);
+  // Com o cartão do usuário na página (menu lateral), Equipe e Sair ficam no menu dele; sem ele, a barra flutuante de sempre.
+  if (!document.getElementById("userCard")) {
+    const barra = document.createElement("div");
+    barra.style.cssText = "position:fixed;right:16px;bottom:16px;z-index:9000;display:flex;gap:8px";
+    document.body.appendChild(barra);
+    if (eu.papel === "dono") botaoEquipe(barra);
+    botaoSair(barra);
+  }
   return sessao;
 }
 
@@ -548,6 +550,10 @@ const user = {
   },
   async signOut() {
     await supabase.auth.signOut();
+  },
+  async equipe() {
+    await pronto;
+    if (eu.papel === "dono") await painelEquipe(() => {});
   },
 };
 

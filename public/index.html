@@ -13,6 +13,7 @@
 <title>MARKOO</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<script>try{var t=localStorage.getItem("markoo.tema");document.documentElement.dataset.tema=["claro","escuro","sistema"].includes(t)?t:"claro"}catch(e){}</script>
 <style>
 /* Layout: fundo branco, barra lateral discreta de planos + área de trabalho; fluxo inicial BM → conta → Instagram → contexto → briefings */
 :root{
@@ -28,6 +29,13 @@
   --r:12px; --r-sm:8px;
   color-scheme:light;
 }
+/* Modo escuro: escolhido em Configurações (Claro, Escuro ou Sistema); o padrão é o claro. */
+:root[data-tema="escuro"]{--bg:#121214; --panel:#18181b; --ink:#f4f4f5; --muted:#a1a1aa; --line:#2e2e33; --soft:#1d1d21; --hover:#26262b;
+  --beige:#3f3f46; --beige-ink:#e4e4e7; --accent:#f4f4f5; --accent-soft:#2a2a2f; --accent-ink:#111111;
+  --ok:#4ade80; --ok-soft:#12271b; --warn:#fbbf24; --warn-soft:#2b2210; --bad:#f87171; --bad-soft:#2d1514; color-scheme:dark;}
+@media (prefers-color-scheme:dark){:root[data-tema="sistema"]{--bg:#121214; --panel:#18181b; --ink:#f4f4f5; --muted:#a1a1aa; --line:#2e2e33; --soft:#1d1d21; --hover:#26262b;
+  --beige:#3f3f46; --beige-ink:#e4e4e7; --accent:#f4f4f5; --accent-soft:#2a2a2f; --accent-ink:#111111;
+  --ok:#4ade80; --ok-soft:#12271b; --warn:#fbbf24; --warn-soft:#2b2210; --bad:#f87171; --bad-soft:#2d1514; color-scheme:dark;}}
 *{box-sizing:border-box}
 body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.6;font-feature-settings:"cv11","ss01";padding-inline:clamp(16px,4vw,40px);padding-block:20px 64px;-webkit-font-smoothing:antialiased}
 h1,h2,h3{font-family:var(--f-display);text-wrap:balance;margin:0;line-height:1.15}
@@ -163,7 +171,7 @@ label.b input[type=file]{display:none}
 .plan-row .ico-b{position:absolute;top:6px;right:4px;opacity:0;transition:opacity .15s}
 .plan-row .ico-b.del{top:38px}
 .plan-row .ico-b.del:hover{color:var(--bad)}
-button.b.danger,.b.danger{background:var(--bad)!important;border-color:var(--bad)!important;color:#fff!important}
+button.b.danger,.b.danger{background:var(--bad)!important;border-color:var(--bad)!important;color:var(--bg)!important}
 .dot-t{display:flex;align-items:baseline;gap:8px}
 .dot{width:9px;height:9px;border-radius:50%;flex:none;display:inline-block;transform:translateY(-1px);cursor:help}
 .dot.amarelo{background:#e2b007}.dot.verde{background:#1f9d55}.dot.vermelho{background:#d93b3b}
@@ -417,10 +425,8 @@ button.brand:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .rec-x:hover{color:var(--bad);background:var(--bad-soft)}
 .rec-x:focus-visible{outline:2px solid var(--accent)}
 .rec-vazio{padding:6px 12px;font-size:.85rem;color:var(--muted)}
-.user-slot{padding:12px 4px 2px;border-top:1px solid var(--line)}
 .wrap.mini .side-top{flex-direction:column;padding:2px 0 8px}
-.wrap.mini .brand .bt,.wrap.mini .rec,.wrap.mini .user-slot{display:none}
-.wrap.mini .mark-tog{justify-content:center;padding:10px 0}
+.wrap.mini .brand .bt,.wrap.mini .rec{display:none}
 .wrap.mini .nova-conv{justify-content:center;padding:10px 0}
 .col{min-width:0;height:100dvh;overflow-y:auto;display:flex;flex-direction:column;position:relative}
 .col #banners{padding:0 clamp(16px,4vw,40px)}
@@ -515,10 +521,19 @@ body.em-chat main#main{padding:0;max-width:none;display:flex;flex-direction:colu
 .chat-comp{position:relative;z-index:41}
 body.mark-on .chat-msgs{padding-bottom:76px}
 body.mark-on .chat-saud{margin-bottom:100px}
-.mark-tog{margin-top:auto}
-.mark-tog img{width:20px;height:20px;object-fit:contain;flex:none}
-.mark-tog[aria-pressed="false"] img{filter:grayscale(1);opacity:.55}
-.mark-tog + .user-slot{margin-top:6px}
+.user-card{all:unset;box-sizing:border-box;margin-top:auto;display:flex;align-items:center;gap:10px;width:100%;padding:8px 10px;border-radius:var(--r-sm);cursor:pointer;border:1px solid var(--line);background:var(--bg)}
+.user-card:hover{background:var(--hover)}.user-card:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.av{width:32px;height:32px;border-radius:50%;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;font-size:.8rem;font-weight:600;flex:none;letter-spacing:.02em}
+.user-nome{flex:1;min-width:0;font-size:.9rem;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.user-chev{flex:none;color:var(--muted)}
+.wrap.mini .user-card{justify-content:center;padding:6px 0;border:0;background:none}.wrap.mini .user-nome,.wrap.mini .user-chev{display:none}
+.user-menu{position:fixed;z-index:80;min-width:220px;background:var(--bg);border:1px solid var(--line);border-radius:var(--r);box-shadow:0 12px 32px rgba(0,0,0,.2);padding:6px;display:flex;flex-direction:column;gap:2px}
+.user-menu[hidden]{display:none}
+.um-i{all:unset;box-sizing:border-box;cursor:pointer;padding:9px 12px;border-radius:var(--r-sm);font-size:.9rem;color:var(--ink)}.um-i:hover,.um-i:focus-visible{background:var(--hover)}.um-i.sair{color:var(--bad)}
+.um-lbl{padding:6px 12px 2px;font-size:.72rem;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.um-tema{display:flex;gap:4px;padding:4px 6px 6px}.um-tema button{all:unset;box-sizing:border-box;flex:1;text-align:center;cursor:pointer;padding:6px 4px;border-radius:var(--r-sm);font-size:.82rem;border:1px solid var(--line);color:var(--ink)}.um-tema button[aria-pressed=true]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.um-sep{height:1px;background:var(--line);margin:4px 0}
+.cfg-lin{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
 </style>
 </head>
 <body>
@@ -546,8 +561,20 @@ body.mark-on .chat-saud{margin-bottom:100px}
       </div>
     </nav>
     <div class="rec" id="recentes"><div class="rec-t">Recentes</div><div class="rec-l" id="recList"></div></div>
-    <button class="nav-i mark-tog" id="btnMark" type="button" aria-pressed="true" title="Esconder o Mark"><img src="mark2.png" alt="" width="20" height="20"><span class="txt">Mark passeando</span></button>
-    <div class="user-slot" id="userSlot"></div>
+    <button class="user-card" id="userCard" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="userMenu" title="Conta"><span class="av" id="userAv" aria-hidden="true">·</span><span class="user-nome" id="userNome">Usuário</span><svg class="user-chev" viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 12 4-4 4 4"/></svg></button>
+    <div class="user-menu" id="userMenu" role="menu" aria-label="Menu do usuário" hidden>
+      <div class="um-lbl" id="umTemaLbl">Aparência</div>
+      <div class="um-tema" role="group" aria-labelledby="umTemaLbl"><button type="button" data-tema-op="claro">Claro</button><button type="button" data-tema-op="escuro">Escuro</button><button type="button" data-tema-op="sistema">Sistema</button></div>
+      <div class="um-sep"></div>
+      <button class="um-i" type="button" role="menuitem" data-um="config">Configurações</button>
+      <button class="um-i" type="button" role="menuitem" data-um="equipe" hidden>Equipe</button>
+      <button class="um-i sair" type="button" role="menuitem" data-um="sair">Sair</button>
+    </div>
+    <dialog class="dlg" id="dlgCfg" aria-labelledby="dlgCfgT"><h2 id="dlgCfgT">Configurações</h2>
+      <div class="cfg-lin"><div><strong>Aparência</strong><div class="muted">Claro, escuro ou o mesmo do seu aparelho.</div></div><div class="um-tema" role="group" aria-label="Aparência" style="min-width:230px"><button type="button" data-tema-op="claro">Claro</button><button type="button" data-tema-op="escuro">Escuro</button><button type="button" data-tema-op="sistema">Sistema</button></div></div>
+      <div class="cfg-lin"><div><strong>Mark passeando</strong><div class="muted">O mascote que anda pela tela.</div></div><button class="b" id="btnMark" type="button" aria-pressed="true">Esconder o Mark</button></div>
+      <div class="cfg-lin"><span></span><button class="b primary" type="button" id="btnCfgOk">Fechar</button></div>
+    </dialog>
     <button id="btnGest" type="button" hidden></button>
   </aside>
   <div class="col" id="col">
@@ -2946,6 +2973,44 @@ async function chatAcao(op, i, k){
     return fim();
   }
 }
+// Cartão do usuário no fim do menu: nome, iniciais, menu flutuante (aparência, configurações, equipe, sair).
+function temaAplicar(t){
+  if (!["claro", "escuro", "sistema"].includes(t)) t = "claro";
+  document.documentElement.dataset.tema = t;
+  try { localStorage.setItem("markoo.tema", t); } catch {}
+  document.querySelectorAll("[data-tema-op]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.temaOp === t)));
+}
+function userCardPinta(nome){
+  const p = String(nome || "").trim().split(/\s+/).filter(Boolean); if (!p.length) return;
+  const curto = p.length > 1 ? `${p[0]} ${p[p.length - 1]}` : p[0];
+  const sig = (p.length > 1 ? p[0][0] + p[p.length - 1][0] : p[0].slice(0, 2)).toUpperCase();
+  $("#userNome").textContent = curto; $("#userAv").textContent = sig; $("#userCard").title = nome;
+}
+function userMenuAbrir(ab){
+  const m = $("#userMenu"), c = $("#userCard"); if (!m || !c) return;
+  m.hidden = !ab; c.setAttribute("aria-expanded", String(ab)); if (!ab) return;
+  $("#userMenu [data-um=equipe]").hidden = !souDono;
+  const r = c.getBoundingClientRect(), mini = !!document.querySelector(".wrap.mini");
+  m.style.left = Math.max(8, mini ? r.right + 8 : r.left) + "px"; m.style.bottom = Math.max(8, innerHeight - r.bottom + (mini ? 0 : r.height + 8)) + "px";
+  temaAplicar(document.documentElement.dataset.tema); m.querySelector("button")?.focus();
+}
+document.addEventListener("click", ev => {
+  if (ev.target.closest("#userCard")) return userMenuAbrir($("#userMenu").hidden);
+  const t = ev.target.closest("[data-tema-op]"); if (t) return temaAplicar(t.dataset.temaOp);
+  const u = ev.target.closest("[data-um]");
+  if (u) {
+    userMenuAbrir(false);
+    if (u.dataset.um === "config") { temaAplicar(document.documentElement.dataset.tema); $("#dlgCfg").showModal(); }
+    else if (u.dataset.um === "equipe") user?.equipe?.();
+    else if (u.dataset.um === "sair") user?.signOut?.();
+    return;
+  }
+  if (ev.target.closest("#btnCfgOk")) return $("#dlgCfg").close();
+  if (ev.target === $("#dlgCfg")) return $("#dlgCfg").close();
+  if (!ev.target.closest("#userMenu")) userMenuAbrir(false);
+});
+document.addEventListener("keydown", ev => { if (ev.key === "Escape" && !$("#userMenu").hidden) { userMenuAbrir(false); $("#userCard").focus(); } });
+temaAplicar(document.documentElement.dataset.tema);
 function menuAbrir(ab){ document.body.classList.toggle("menu", ab); $("#btnMenu")?.setAttribute("aria-expanded", String(ab)); if (ab) $("#btnFechaMenu")?.focus(); else if (!ab) $("#btnMenu")?.focus({ preventScroll: true }); }
 document.addEventListener("click", ev => {
   const t = ev.target.closest("[data-chat]");
@@ -3676,7 +3741,7 @@ novoPlano(false);
   socOuvir();
   if (state.etapa === "inicio" && !state.atual) state.etapa = "home";
   chatOuvir(); chatListaPinta();
-  if (user?.profiles && me) user.profiles([me]).then(ps => { const n = String(ps?.[me]?.name || "").trim().split(/\s+/)[0]; if (n) { chat.nome = n; if (state.etapa === "home" && !chat.atual.msgs.length) render(); try { if (!sessionStorage.getItem("markoo.oi")) { sessionStorage.setItem("markoo.oi", "1"); setTimeout(() => window.markPet?.oi(`Oi, ${n}! Eu sou o Mark.`), 900); } } catch {} } }).catch(() => {});
+  if (user?.profiles && me) user.profiles([me]).then(ps => { userCardPinta(ps?.[me]?.name); const n = String(ps?.[me]?.name || "").trim().split(/\s+/)[0]; if (n) { chat.nome = n; if (state.etapa === "home" && !chat.atual.msgs.length) render(); try { if (!sessionStorage.getItem("markoo.oi")) { sessionStorage.setItem("markoo.oi", "1"); setTimeout(() => window.markPet?.oi(`Oi, ${n}! Eu sou o Mark.`), 900); } } catch {} } }).catch(() => {});
   render();
   if (mcp && !ini.contas) iniCarregarContas();
   resolveApprover();
