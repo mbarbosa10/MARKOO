@@ -14,7 +14,7 @@ export default {
       background: "var(--bg)", surface: { DEFAULT: "var(--panel)", soft: "var(--soft)", hover: "var(--hover)" },
       border: "var(--line)", text: { DEFAULT: "var(--ink)", muted: "var(--muted)" },
       success: { DEFAULT: "var(--ok)", soft: "var(--ok-soft)" }, warning: { DEFAULT: "var(--warn)", soft: "var(--warn-soft)" },
-      error: { DEFAULT: "var(--bad)", soft: "var(--bad-soft)" }, info: { DEFAULT: "var(--info)", soft: "var(--info-soft)" },
+      brand: { DEFAULT: "var(--brand)", soft: "var(--brand-soft)", ink: "var(--brand-ink)" }, error: { DEFAULT: "var(--bad)", soft: "var(--bad-soft)" }, info: { DEFAULT: "var(--info)", soft: "var(--info-soft)" },
     },
     fontFamily: { sans: ["var(--f-body)"], mono: ["var(--f-mono)"] },
     fontSize: { xs: ["var(--fs-12)", "1.5"], sm: ["var(--fs-14)", "1.5"], base: ["var(--fs-16)", "1.5"], xl: ["var(--fs-20)", "1.2"], "2xl": ["var(--fs-24)", "1.2"], "3xl": ["var(--fs-32)", "1.2"], "4xl": ["var(--fs-40)", "1.2"] },
