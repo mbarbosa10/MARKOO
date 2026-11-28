@@ -41,3 +41,9 @@ Rodar o build: `npm install && npm run build`. Checar tipos: `npm run typecheck`
 ## Segurança
 
 Só membros aprovados leem e escrevem (regras no próprio banco). Todos os aprovados veem tudo, como na versão do claude.ai (uma equipe só); só o dono aprova ou remove pessoas. A publicação de campanhas continua exigindo clique e confirmação na página.
+
+## Design system e Tailwind
+
+- Os tokens (espaçamento de 4px, tipografia 12/14/16/20/24/32/40, cores semânticas com modo escuro, raios e 3 sombras) são variáveis CSS em `:root` no topo de `src/index.css`.
+- `tailwind.config.js` só aponta para essas variáveis (`bg-primary`, `text-text-muted`, `p-card`, `rounded-lg`, `shadow-md`...). Não use valores soltos (`p-[13px]`, `#3A7BD5`): crie o token em `src/index.css` e mapeie no config.
+- `npm run build` gera `public/markoo-runtime.js` e `public/app.css` (Tailwind). O Preflight do Tailwind está desligado para não alterar o CSS antigo; os botões com borda precisam de `border-solid`.
