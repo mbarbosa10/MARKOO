@@ -158,7 +158,7 @@ TIPO DE POST SUGERIDO: ${s.tipo}
 ARRANJOS POR TIPO (alterne a variação com o histórico; posts salvos desta marca por tipo: ${usadosPorTipo(s)}; prefira a variação número = quantidade salva do tipo escolhido, módulo 2${n > 1 ? "; nas opções seguintes use arranjos diferentes" : ""}):
 ${catalogoTipos()}
 FORMATO: ${vertical ? "vertical 2:3; o Instagram recorta para 4:5 e 9:16, então todo o conteúdo importante (assunto, texto, logo) fica na faixa central, com margem de segurança de pelo menos 8% em todas as bordas" : "quadrado 1:1, com margem de segurança de pelo menos 8% em todas as bordas"}
-LOGO: ${comLogo ? "há uma imagem de referência com o logo da marca; peça para reproduzi-lo fielmente, pequeno, num canto inferior, sem alterar formas nem cores" : "não há logo; peça para não inventar logotipo nem marca d'água"}
+LOGO: ${comLogo ? "há uma imagem de referência com o logo da marca; peça para reproduzi-lo fielmente, pequeno, num canto inferior, sem alterar formas nem cores e SEM caixa, quadrado, placa ou fundo atrás dele (o logo aparece direto sobre a imagem, como no arquivo de referência)" : "não há logo; peça para não inventar logotipo nem marca d'água"}
 
 Como pensar, nesta ordem:
 1. ÂNGULO. Que verdade específica desta marca (produto concreto, diferencial, cidade ou cultura local, dor ou desejo do público) torna este post só dela? ${n > 1 ? "Cada conceito parte de um ângulo diferente (o momento do cliente, o detalhe do produto, o bastidor, a emoção do resultado). " : ""}Se o conceito servisse a qualquer concorrente do segmento, descarte e refaça.
@@ -496,34 +496,40 @@ Responda somente com JSON: {"opcoes":[{"conceito":"...","fundo":{...},"camadas":
     const s = { ideia: String(pedido || ""), tipo: "auto", perguntas: [], respostas: {}, formato: formato === "quadrado" ? "quadrado" : "vertical", salvas: [] };
     if (!s.ideia.trim()) throw new Error("Faltou dizer o que o post deve comunicar.");
     const { imagem, sample } = await capacidades();
-    const T = window.markEditor.TAMANHOS[s.formato];
-    const logoSrc = e.logo ? await logoPequeno(e.logo) : null;
-    let specs = [];
+    // O texto da arte e o logo nascem dentro do modelo de imagem: o logo da empresa vai sempre como referência.
+    const referencia = e.logo ? await logoPequeno(e.logo) : null;
+    let ideias = [];
     try {
-      const r = await sample.json(promptDesign(e, n, s, T), { modelTier: "complex" });
-      specs = (Array.isArray(r?.opcoes) ? r.opcoes : []).filter((x) => Array.isArray(x?.camadas) && x.camadas.length).slice(0, n);
+      const r = await sample.json(promptFinal(e, !!referencia, n, s), { modelTier: "complex" });
+      ideias = (Array.isArray(r?.ideias) ? r.ideias : []).filter((x) => x?.prompt).slice(0, n);
     } catch (err) {
       console.warn(err);
     }
-    const usouAgente = specs.length > 0;
-    if (!usouAgente) specs = [specLocal(e, s)];
-    // Um fundo por opção, em paralelo; se um falhar, a opção sai com a cor sólida da marca.
-    const fundos = await Promise.allSettled(specs.map((x) => (x.fundo?.prompt ? imagem.gerar({ prompt: promptFundo(x.fundo.prompt), formato: s.formato, n: 1 }) : Promise.reject(new Error("sem fundo")))));
-    if (usouAgente && fundos.every((f) => f.status === "rejected")) throw fundos[0].reason || new Error("Não consegui gerar os fundos.");
+    const usouAgente = ideias.length > 0;
+    if (!usouAgente) ideias = [{ conceito: "", prompt: promptLocal(e, !!referencia, s) }];
+    const ref = referencia ? { referencia } : {};
+    // Um pedido por conceito, em paralelo, para as opções saírem realmente diferentes.
+    const rs = await Promise.allSettled(ideias.map((x) => imagem.gerar({ prompt: x.prompt, formato: s.formato, n: 1, ...ref })));
+    if (rs.every((r) => r.status === "rejected" || !r.value?.[0])) throw rs.find((r) => r.status === "rejected")?.reason || new Error("Não consegui gerar a imagem.");
     const designs = [];
-    for (let i = 0; i < specs.length; i++) {
-      const bg = fundos[i].status === "fulfilled" ? fundos[i].value[0] : null;
-      const d = await window.markEditor.deSpec(specs[i], { formato: s.formato, cores: e.cores, fonte: e.fonte, logoSrc, bgSrc: bg, bgPrompt: specs[i].fundo?.prompt });
-      d.empresaId = e.id; d.empresa = e.nome; d.ideia = s.ideia; d.aviso = bg ? "" : "O fundo não saiu; usei a cor da marca. Gere outro fundo no editor.";
+    for (let i = 0; i < ideias.length; i++) {
+      const r = rs[i]; if (r.status !== "fulfilled" || !r.value?.[0]) continue;
+      // A imagem pronta (com texto e logo) vira o fundo de um desenho sem camadas: baixar, salvar e reabrir continuam funcionando.
+      const d = await window.markEditor.deSpec({ conceito: ideias[i].conceito, fundo: { cor: (e.cores || [])[0] || "#111111", escurecer: 0, prompt: ideias[i].prompt }, camadas: [] }, { formato: s.formato, cores: e.cores, fonte: e.fonte, logoSrc: null, bgSrc: r.value[0], bgPrompt: ideias[i].prompt });
+      d.empresaId = e.id; d.empresa = e.nome; d.ideia = s.ideia; d.conceito = ideias[i].conceito || d.conceito;
       designs.push(d);
     }
-    return { empresaId: e.id, empresa: e.nome, formato: s.formato, ideia: s.ideia, designs, aviso: usouAgente ? "" : "O agente não montou as camadas; fiz uma versão simples para você editar." };
+    return { empresaId: e.id, empresa: e.nome, formato: s.formato, ideia: s.ideia, designs, aviso: usouAgente ? "" : "O agente não montou o pedido; usei uma versão simples." };
   }
 
   async function novoFundo(d) {
     if (!d?.fundo?.prompt) throw new Error("Este post não tem um pedido de fundo. Envie uma imagem ou descreva um novo fundo.");
     const { imagem } = await capacidades();
-    const r = await imagem.gerar({ prompt: promptFundo(d.fundo.prompt), formato: d.formato === "quadrado" ? "quadrado" : "vertical", n: 1 });
+    // Sem camadas, a imagem já traz o texto e o logo: refaz do mesmo pedido, com o logo da empresa como referência.
+    const pronta = !d.camadas?.length;
+    const e = pronta ? (await empresasChat()).find((x) => x.id === d.empresaId) : null;
+    const referencia = pronta && e?.logo ? await logoPequeno(e.logo) : null;
+    const r = await imagem.gerar({ prompt: pronta ? d.fundo.prompt : promptFundo(d.fundo.prompt), formato: d.formato === "quadrado" ? "quadrado" : "vertical", n: 1, ...(referencia ? { referencia } : {}) });
     if (!r[0]) throw new Error("Não consegui gerar o fundo.");
     return r[0];
   }
