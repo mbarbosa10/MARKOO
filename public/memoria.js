@@ -274,8 +274,9 @@ Responda somente com JSON: {"fatos":[{"tipo":"decisao|preferencia|resultado|fato
     const b = document.createElement("button");
     b.className = "nav-i sub"; b.id = "btnMem"; b.type = "button"; b.title = "Memória do Mark";
     b.innerHTML = `<svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3.5a3 3 0 0 0-3 3 2.8 2.8 0 0 0-1 2.2c0 1 .5 1.8 1.3 2.3A3 3 0 0 0 7 16.5h.5V3.5H7zM13 3.5a3 3 0 0 1 3 3 2.8 2.8 0 0 1 1 2.2c0 1-.5 1.8-1.3 2.3A3 3 0 0 1 13 16.5h-.5V3.5h.5z"/><path d="M10 3v14"/></svg><span class="txt">Memória do Mark</span>`;
-    sub.appendChild(b);
+    // O item saiu da barra lateral: a tela abre pelo menu do usuário (window.memoriaMark.abrir).
     b.addEventListener("click", abrir);
+    window.memoriaMark = { abrir };
     document.querySelector("aside")?.addEventListener("click", (ev) => {
       const t = ev.target.closest?.(".nav-i");
       if (t && t !== b && !t.classList.contains("nav-grp")) { est.ativa = false; marcarNav(false); }

@@ -46,6 +46,7 @@
       <div class="px-3 pb-1 pt-2 text-xs font-semibold uppercase tracking-wider text-text-muted" id="umTemaLbl">Aparência</div>
       <div class="flex gap-1 px-2 pb-2 pt-1" role="group" aria-labelledby="umTemaLbl"><button class="flex-1 cursor-pointer appearance-none rounded-md border border-solid border-border bg-transparent px-1 py-2 text-center font-sans text-xs text-text aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-ink" type="button" data-tema-op="claro">Claro</button><button class="flex-1 cursor-pointer appearance-none rounded-md border border-solid border-border bg-transparent px-1 py-2 text-center font-sans text-xs text-text aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-ink" type="button" data-tema-op="escuro">Escuro</button><button class="flex-1 cursor-pointer appearance-none rounded-md border border-solid border-border bg-transparent px-1 py-2 text-center font-sans text-xs text-text aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-ink" type="button" data-tema-op="sistema">Sistema</button></div>
       <div class="my-1 h-px bg-border"></div>
+      <button class="block cursor-pointer appearance-none rounded-md border-0 bg-transparent px-3 py-2 text-left font-sans text-sm text-text hover:bg-surface-hover focus-visible:bg-surface-hover [&[hidden]]:hidden" type="button" role="menuitem" data-um="memoria">Memória do Mark</button>
       <button class="block cursor-pointer appearance-none rounded-md border-0 bg-transparent px-3 py-2 text-left font-sans text-sm text-text hover:bg-surface-hover focus-visible:bg-surface-hover [&[hidden]]:hidden" type="button" role="menuitem" data-um="config">Configurações</button>
       <button class="block cursor-pointer appearance-none rounded-md border-0 bg-transparent px-3 py-2 text-left font-sans text-sm text-text hover:bg-surface-hover focus-visible:bg-surface-hover [&[hidden]]:hidden" type="button" role="menuitem" data-um="equipe" hidden>Equipe</button>
       <button class="block cursor-pointer appearance-none rounded-md border-0 bg-transparent px-3 py-2 text-left font-sans text-sm text-error hover:bg-surface-hover focus-visible:bg-surface-hover [&[hidden]]:hidden" type="button" role="menuitem" data-um="sair">Sair</button>
@@ -2534,6 +2535,7 @@ document.addEventListener("click", ev => {
   if (u) {
     userMenuAbrir(false);
     if (u.dataset.um === "config") { temaAplicar(document.documentElement.dataset.tema); $("#dlgCfg").showModal(); }
+    else if (u.dataset.um === "memoria") window.memoriaMark?.abrir();
     else if (u.dataset.um === "equipe") user?.equipe?.();
     else if (u.dataset.um === "sair") user?.signOut?.();
     return;

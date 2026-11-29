@@ -599,6 +599,5 @@ Responda somente com JSON: {"opcoes":[{"conceito":"...","fundo":{...},"camadas":
 
   window.imagensIA = { gerarParaChat, salvarDoChat, listarDaConversa, listarDaEmpresa, reabrir, novoFundo, empresas: empresasChat };
 
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", iniciar);
-  else iniciar();
+  // A tela "Imagens IA" saiu do menu: a criação de imagens acontece no chat. Este módulo só serve o chat e o Business Design.
 })();
