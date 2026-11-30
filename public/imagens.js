@@ -168,6 +168,8 @@ Como pensar, nesta ordem:
 5. COMPOSIÇÃO. Um único ponto focal, hierarquia clara (título, apoio, CTA, logo), alinhamento coerente, margem de segurança, respiro distribuído, nada colado na borda, sem sobreposição com o logo.
 6. ELEMENTO GRÁFICO. Um só, simples e temático, nas cores da marca (forma, ícone ou textura), integrado à composição.
 
+REALISMO: aplique a seção "Cara de humano, não de IA" em todo prompt com pessoas ou cenas reais (flagrante, enquadramento imperfeito, textura real, câmera e grão de filme, avoid específico).
+
 Evite: ${EVITAR}. Respeite também o que a marca quer evitar.
 
 Cada prompt: em inglês, de 120 a 220 palavras, em parágrafos curtos nesta ordem: cena e conceito; câmera e luz; paleta e composição; texto exato da imagem, em português, entre aspas (ou "no text in the image" se não houver texto); lista de "avoid".
@@ -518,6 +520,8 @@ LOGO: ${comLogo ? "há uma imagem de referência com o logo da marca; peça para
 
 EXEMPLOS DA CASA (criativos anteriores desta empresa; use como gosto do cliente, nunca copie texto nem cena):
 ${blocoExemplos(exemplos)}
+
+REALISMO: aplique a seção "Cara de humano, não de IA" em todo prompt com pessoas ou cenas reais (flagrante, enquadramento imperfeito, textura real, câmera e grão de filme, avoid específico).
 
 Evite: ${EVITAR}. Respeite também o que a marca quer evitar.
 
