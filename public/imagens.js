@@ -484,6 +484,60 @@ Responda somente com JSON: {"opcoes":[{"conceito":"...","fundo":{...},"camadas":
     ], logo: { pos: "baixo-esquerda" } };
   }
 
+  // ---- Diretor Criativo: base de conhecimento + exemplos da casa (o que os usuários já pediram, salvaram e baixaram) ----
+  const palavras = (t) => new Set(norm(t).split(/[^a-z0-9]+/).filter((w) => w.length > 3));
+  async function exemplosDaCasa(empresaId, pedido, max = 5) {
+    let itens = [];
+    try { itens = await listarDaEmpresa(empresaId); } catch (err) { console.warn(err); }
+    const q = palavras(pedido);
+    return itens
+      .filter((x) => x.ideia || x.conceito)
+      .map((x) => ({ x, nota: (x.baixadoEm ? 3 : 0) + [...palavras(`${x.ideia} ${x.conceito}`)].filter((w) => q.has(w)).length }))
+      .sort((a, b) => b.nota - a.nota || String(b.x.criadoEm).localeCompare(String(a.x.criadoEm)))
+      .slice(0, max)
+      .map(({ x }) => x);
+  }
+  const blocoExemplos = (ex) => ex.length
+    ? ex.map((x, i) => `${i + 1}. Pedido: "${String(x.ideia || "").slice(0, 160)}" | Conceito: ${String(x.conceito || "(sem conceito)").slice(0, 160)} | ${x.baixadoEm ? "BAIXADO (o usuário gostou)" : "salvo"}`).join("\n")
+    : "(ainda não há criativos desta empresa: baseie-se só na marca e na base de referências)";
+
+  function promptCriativo(e, comLogo, n, s, exemplos) {
+    const vertical = s.formato === "vertical";
+    return `${window.criativoBase?.texto || ""}
+
+========== ESTA TAREFA ==========
+Escreva ${n} prompt${n > 1 ? "s" : ""} para o gerador de imagens da OpenAI (gpt-image), ${n > 1 ? `cada um com um ARCO DE HISTÓRIA e um CONCEITO DIFERENTES (varie também cena, enquadramento e arranjo)` : "com um conceito forte"}, para o post de Instagram da marca abaixo. A imagem já sai pronta, com o texto da arte e o logo dentro dela.
+
+MARCA:
+${blocoMarca(e)}
+
+PEDIDO DO USUÁRIO: "${s.ideia.trim()}"
+DATA DE HOJE: ${new Date().toLocaleDateString("pt-BR")}
+FORMATO: ${vertical ? "vertical 2:3; o Instagram recorta para 4:5 e 9:16, então todo o conteúdo importante (assunto, texto, logo) fica na faixa central, com margem de segurança de pelo menos 8% em todas as bordas" : "quadrado 1:1, com margem de segurança de pelo menos 8% em todas as bordas"}
+LOGO: ${comLogo ? "há uma imagem de referência com o logo da marca; peça para reproduzi-lo fielmente, pequeno, num canto inferior, sem alterar formas nem cores e SEM caixa, quadrado, placa ou fundo atrás dele (o logo aparece direto sobre a imagem, como no arquivo de referência)" : "não há logo; peça para não inventar logotipo nem marca d'água"}
+
+EXEMPLOS DA CASA (criativos anteriores desta empresa; use como gosto do cliente, nunca copie texto nem cena):
+${blocoExemplos(exemplos)}
+
+Evite: ${EVITAR}. Respeite também o que a marca quer evitar.
+
+Cada prompt: em inglês, de 120 a 220 palavras, em parágrafos curtos nesta ordem: cena e conceito; câmera e luz; paleta e composição; texto exato da imagem, em português, entre aspas, com a posição de cada bloco (e a palavra-chave a destacar em cor); logo; lista de "avoid".
+Cada item traz também "conceito": uma frase curta em português que explica a ideia ao usuário, citando o arco de história e o insight.
+
+Responda somente com JSON: {"ideias":[{"conceito":"...","prompt":"..."}]} com exatamente ${n} item${n > 1 ? "s" : ""}.`;
+  }
+
+  // Sinal de que o usuário gostou: criativo baixado.
+  async function marcarBaixada(empresaId, id) {
+    if (!empresaId || !id) return;
+    try {
+      const { db } = await capacidades();
+      const ref = db.doc(`empresas/${empresaId}/imagens/${id}`);
+      const sn = await ref.get();
+      if (sn.exists) await ref.set({ ...sn.data(), baixadoEm: new Date().toISOString() });
+    } catch (err) { console.warn(err); }
+  }
+
   const promptFundo = (prompt) => `${String(prompt || "").trim()} ${/no text/i.test(prompt || "") ? "" : "No text, no letters, no numbers, no logos, no watermarks, no UI."}`.trim();
 
   async function gerarParaChat({ empresa: nome, pedido, qtd, formato }) {
@@ -500,7 +554,8 @@ Responda somente com JSON: {"opcoes":[{"conceito":"...","fundo":{...},"camadas":
     const referencia = e.logo ? await logoPequeno(e.logo) : null;
     let ideias = [];
     try {
-      const r = await sample.json(promptFinal(e, !!referencia, n, s), { modelTier: "complex" });
+      const exemplos = await exemplosDaCasa(e.id, s.ideia);
+      const r = await sample.json(promptCriativo(e, !!referencia, n, s, exemplos), { modelTier: "complex" });
       ideias = (Array.isArray(r?.ideias) ? r.ideias : []).filter((x) => x?.prompt).slice(0, n);
     } catch (err) {
       console.warn(err);
@@ -547,11 +602,11 @@ Responda somente com JSON: {"opcoes":[{"conceito":"...","fundo":{...},"camadas":
     }
     const leve = design ? JSON.parse(JSON.stringify({ ...design, fundo: { ...design.fundo, src: null, caminho: fundoCaminho }, camadas: design.camadas.map((c) => (c.tipo === "logo" ? { ...c, src: null } : c)), logoSrc: null })) : null;
     const ref = db.doc(`empresas/${empresaId}/imagens/${id}`);
-    let criadoEm = agora, autor = { criadoPor: criadoPor || null, criadoPorNome: criadoPorNome || "" };
+    let criadoEm = agora, baixadoEm = null, autor = { criadoPor: criadoPor || null, criadoPorNome: criadoPorNome || "" };
     if (idExistente) {
-      try { const sn = await ref.get(); if (sn.exists) { const o = sn.data(); criadoEm = o.criadoEm || agora; autor = { criadoPor: o.criadoPor || autor.criadoPor, criadoPorNome: o.criadoPorNome || autor.criadoPorNome }; } } catch (err) { console.warn(err); }
+      try { const sn = await ref.get(); if (sn.exists) { const o = sn.data(); criadoEm = o.criadoEm || agora; baixadoEm = o.baixadoEm || null; autor = { criadoPor: o.criadoPor || autor.criadoPor, criadoPorNome: o.criadoPorNome || autor.criadoPorNome }; } } catch (err) { console.warn(err); }
     }
-    await ref.set({ id, empresaId, caminho: `${empresaId}/${id}.jpg`, ideia: ideia || "", conceito: conceito || "", tipo: "auto", formato: formato || "vertical", legenda: "", editavel: !!leve, design: leve, conversaId: conversaId || null, ...autor, criadoEm, atualizadoEm: agora });
+    await ref.set({ id, empresaId, caminho: `${empresaId}/${id}.jpg`, ideia: ideia || "", conceito: conceito || "", tipo: "auto", formato: formato || "vertical", legenda: "", editavel: !!leve, design: leve, conversaId: conversaId || null, ...autor, ...(baixadoEm ? { baixadoEm } : {}), criadoEm, atualizadoEm: agora });
     return id;
   }
 
@@ -603,7 +658,7 @@ Responda somente com JSON: {"opcoes":[{"conceito":"...","fundo":{...},"camadas":
     return d;
   }
 
-  window.imagensIA = { gerarParaChat, salvarDoChat, listarDaConversa, listarDaEmpresa, reabrir, novoFundo, empresas: empresasChat };
+  window.imagensIA = { gerarParaChat, salvarDoChat, listarDaConversa, listarDaEmpresa, exemplosDaCasa, marcarBaixada, reabrir, novoFundo, empresas: empresasChat };
 
   // A tela "Imagens IA" saiu do menu: a criação de imagens acontece no chat. Este módulo só serve o chat e o Business Design.
 })();
