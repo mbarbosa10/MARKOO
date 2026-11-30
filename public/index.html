@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="mark.png">
 <script src="markoo-runtime.js"></script>
+<script defer src="criativo-base.js"></script>
 <script defer src="imagens.js"></script>
 <script defer src="memoria.js"></script>
 <script defer src="editor.js"></script>
@@ -2429,7 +2430,7 @@ function chatPainelDefinir(ab){ const c = chat.atual; chat.painel = ab; c.painel
 function chatEditorOpcoes(){
   return {
     fechar: () => { chatPainelDefinir(false); },
-    baixar: async (blob, nome) => { if (!downloads) throw new Error("Esta visualização não permite baixar arquivos."); await downloads.save({ filename: nome, data: blob }); },
+    baixar: async (blob, nome, d) => { if (!downloads) throw new Error("Esta visualização não permite baixar arquivos."); await downloads.save({ filename: nome, data: blob }); window.imagensIA?.marcarBaixada(d?.empresaId, d?.salvoId); },
     novoFundo: d => window.imagensIA.novoFundo(d),
     salvar: async (d, blob) => { d.salvoId = await window.imagensIA.salvarDoChat({ empresaId: d.empresaId, blob, design: d, ideia: d.ideia, conceito: d.conceito, formato: d.formato, conversaId: d.conversaId || chat.atual.id || null, criadoPor: me, criadoPorNome: await meuNome(), id: d.salvoId }); chatGaleriaCarregar(chat.atual); },
   };
@@ -2468,7 +2469,7 @@ async function chatAcao(op, i, k){
   }
   if (op === "gal-baixar") {
     const it = chatGalItens(c)[k]; if (!it?.url || !downloads) return;
-    try { const blob = await (await fetch(it.url)).blob(); await downloads.save({ filename: `${(it.conceito || "imagem").toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 40) || "imagem"}.jpg`, data: blob }); } catch (e) { console.warn(e); }
+    try { const blob = await (await fetch(it.url)).blob(); window.imagensIA?.marcarBaixada(it.empresaId, it.id); await downloads.save({ filename: `${(it.conceito || "imagem").toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 40) || "imagem"}.jpg`, data: blob }); } catch (e) { console.warn(e); }
     return;
   }
   const m = c.msgs[i]; if (!m?.acao) return;
@@ -3250,7 +3251,7 @@ document.addEventListener("click", async ev => {
   if (a === "criativos") { const e = soc.empresas.find(x => x.id === id); if (!e) return; soc.form = structuredClone(e); soc.erro = null; soc.aviso = null; soc.aba = "criativos"; soc.crit.filtro = "todos"; soc.crit.conv = ""; return critCarregar(id); }
   if (a === "crit-filtro") { soc.crit.filtro = t.dataset.v; return render(); }
   if (a === "crit-conversa") { chatAbrir(t.dataset.conv); return irHome(); }
-  if (a === "crit-baixar") { const it = soc.crit.itens.find(x => x.id === id); if (!it?.url || !downloads) return; try { const blob = await (await fetch(it.url)).blob(); await downloads.save({ filename: `${(it.conceito || "imagem").toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 40) || "imagem"}.jpg`, data: blob }); } catch (e) { console.warn(e); } return; }
+  if (a === "crit-baixar") { const it = soc.crit.itens.find(x => x.id === id); if (!it?.url || !downloads) return; try { const blob = await (await fetch(it.url)).blob(); window.imagensIA?.marcarBaixada(it.empresaId, it.id); await downloads.save({ filename: `${(it.conceito || "imagem").toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 40) || "imagem"}.jpg`, data: blob }); } catch (e) { console.warn(e); } return; }
   if (a === "crit-editar") { const it = soc.crit.itens.find(x => x.id === id); if (!it) return; try { critEditorAbrir(await window.imagensIA.reabrir(it)); } catch (e) { console.warn(e); soc.crit.erro = e?.message || "Não consegui abrir a imagem."; render(); } return; }
   if (a === "cores-logo") { await coresDaLogo(); return render(); }
   if (a === "brand-ia") return brandComIA();
