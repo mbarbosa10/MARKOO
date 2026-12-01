@@ -630,6 +630,27 @@ Responda somente com JSON: {"ideias":[{"conceito":"...","prompt":"...","referenc
 
   const promptFundo = (prompt) => `${String(prompt || "").trim()} ${/no text/i.test(prompt || "") ? "" : "No text, no letters, no numbers, no logos, no watermarks, no UI."}`.trim();
 
+  // Lint dos prompts do agente (public/lint-criativo.js): uma rodada de conserto pelo agente, depois correção determinística.
+  async function passarLint(ideias, ctx, sample) {
+    const lint = window.lintCriativo;
+    if (!lint) return ideias;
+    let erros = lint.verificar(ideias, ctx);
+    if (erros.length) {
+      try {
+        const r = await sample.json(lint.pedidoConserto(ideias, erros), { modelTier: "complex" });
+        const novas = (Array.isArray(r?.ideias) ? r.ideias : []).filter((x) => x?.prompt);
+        if (novas.length === ideias.length) {
+          const novosErros = lint.verificar(novas, ctx);
+          if (novosErros.length < erros.length) { ideias = novas.map((x, i) => ({ ...ideias[i], ...x })); erros = novosErros; }
+        }
+      } catch (err) { console.warn("lint conserto", err); }
+    }
+    const final = lint.consertar(ideias, ctx);
+    const resto = lint.verificar(final, ctx);
+    if (resto.length) console.warn("lint criativo", resto);
+    return final;
+  }
+
   async function gerarParaChat({ empresa: nome, pedido, qtd, formato }) {
     const lista = await empresasChat();
     const alvo = norm(nome);
@@ -648,6 +669,7 @@ Responda somente com JSON: {"ideias":[{"conceito":"...","prompt":"...","referenc
       let itens = [];
       try { itens = await listarDaEmpresa(e.id); } catch (err) { console.warn(err); }
       const [exemplos, copy] = await Promise.all([exemplosDaCasa(e.id, s.ideia, 5, itens), copyParaCriativo(e, s, n, sample)]);
+      s._copy = copy;
       const r = await sample.json(promptCriativo(e, !!referencia, n, s, exemplos, copy, usadosRecentes(itens), true), { modelTier: "complex", busca: true });
       ideias = (Array.isArray(r?.ideias) ? r.ideias : []).filter((x) => x?.prompt).slice(0, n);
     } catch (err) {
@@ -655,6 +677,7 @@ Responda somente com JSON: {"ideias":[{"conceito":"...","prompt":"...","referenc
     }
     const usouAgente = ideias.length > 0;
     if (!usouAgente) ideias = [{ conceito: "", prompt: promptLocal(e, !!referencia, s) }];
+    if (usouAgente) ideias = await passarLint(ideias, { fonte: fonteDe(e), fonteChave: e.fonte || "moderna", comLogo: !!referencia, copy: s._copy, serie: ehCarrossel(s.ideia) }, sample);
     const ref = referencia ? { referencia } : {};
     // Um pedido por conceito, em paralelo, para as opções saírem realmente diferentes.
     const rs = await Promise.allSettled(ideias.map((x) => imagem.gerar({ prompt: comTrava(x.prompt, e), formato: s.formato, n: 1, ...ref })));

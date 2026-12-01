@@ -6,7 +6,8 @@
     "build": "npm run build:js && npm run build:css",
     "typecheck": "tsc --noEmit",
     "build:css": "tailwindcss -i src/index.css -o public/app.css --minify",
-    "build:js": "esbuild src/runtime.ts --bundle --minify --format=iife --target=es2020 --outfile=public/markoo-runtime.js"
+    "build:js": "esbuild src/runtime.ts --bundle --minify --format=iife --target=es2020 --outfile=public/markoo-runtime.js",
+    "test": "node --test test/*.test.cjs"
   },
   "engines": {
     "node": ">=20"
