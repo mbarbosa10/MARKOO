@@ -466,10 +466,10 @@ const db = { doc, collection };
 
 /* ---------------- sample ---------------- */
 
-type OpcoesSample = { modelTier?: "default" | "complex"; cache?: boolean; imagem?: string; onText?: (p: { text: string }) => void };
+type OpcoesSample = { modelTier?: "default" | "complex"; cache?: boolean; imagem?: string; busca?: boolean; onText?: (p: { text: string }) => void };
 type MensagemChat = { role: "user" | "assistant"; content: string };
 
-const gerarTexto = (prompt: string, op: OpcoesSample = {}) => enviarAoAgente({ prompt, tier: op.modelTier || "default", imagem: op.imagem }, op);
+const gerarTexto = (prompt: string, op: OpcoesSample = {}) => enviarAoAgente({ prompt, tier: op.modelTier || "default", imagem: op.imagem, busca: !!op.busca }, op);
 
 async function enviarAoAgente(corpo: Record<string, unknown>, op: OpcoesSample): Promise<string> {
   const r = await fetch("/api/sample", {

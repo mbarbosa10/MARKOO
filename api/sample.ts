@@ -36,6 +36,40 @@ async function streamOpenAI(sistema: string, conversa: MensagemChat[] | null, pr
   }
 }
 
+// Busca na web (Responses API da OpenAI com a ferramenta web_search): usada pelo Diretor Criativo e pela skill de copy
+// para achar referências externas. Se o modelo ou a conta não aceitarem a ferramenta, o chamador cai para o Chat Completions sem busca.
+async function streamComBusca(sistema: string, prompt: string, saida: (t: string) => void): Promise<string> {
+  const chave = process.env.OPENAI_API_KEY;
+  if (!chave) throw new ErroOpenAI(401, "sem chave");
+  const r = await fetch("https://api.openai.com/v1/responses", {
+    method: "POST",
+    headers: { authorization: `Bearer ${chave}`, "content-type": "application/json" },
+    body: JSON.stringify({ model: MODELO_AGENTE(), instructions: sistema, input: prompt, tools: [{ type: "web_search" }], stream: true, max_output_tokens: 32000 }),
+  });
+  if (!r.ok || !r.body) throw new ErroOpenAI(r.status, (await r.text().catch(() => "")).slice(0, 300));
+  const leitor = r.body.getReader();
+  const dec = new TextDecoder();
+  let resto = "", fim = "stop";
+  for (;;) {
+    const { value, done } = await leitor.read();
+    if (done) break;
+    resto += dec.decode(value, { stream: true });
+    let i: number;
+    while ((i = resto.indexOf("\n")) >= 0) {
+      const l = resto.slice(0, i).trim(); resto = resto.slice(i + 1);
+      if (!l.startsWith("data:")) continue;
+      try {
+        const ev = JSON.parse(l.slice(5).trim()) as { type?: string; delta?: string; response?: { incomplete_details?: { reason?: string } }; error?: { message?: string } };
+        if (ev.type === "response.output_text.delta" && ev.delta) saida(ev.delta);
+        else if (ev.type === "response.refusal.delta") fim = "refusal";
+        else if (ev.type === "response.incomplete") fim = ev.response?.incomplete_details?.reason === "max_output_tokens" ? "length" : fim === "refusal" ? fim : "refusal";
+        else if (ev.type === "response.failed" || ev.type === "error") throw new ErroOpenAI(500, ev.error?.message || "falhou");
+      } catch (e) { if (e instanceof ErroOpenAI) throw e; /* linha incompleta */ }
+    }
+  }
+  return fim;
+}
+
 async function streamModelo(modelo: string, sistema: string, conversa: MensagemChat[] | null, prompt: string, foto: Foto, saida: (t: string) => void): Promise<string> {
   const chave = process.env.OPENAI_API_KEY;
   if (!chave) throw new ErroOpenAI(401, "sem chave");
@@ -121,7 +155,7 @@ export async function POST(request: Request): Promise<Response> {
   const usuario = await usuarioDoPedido(request);
   if (!usuario) return Response.json({ error: "Faça login para usar o agente." }, { status: 401 });
 
-  let corpo: { prompt?: unknown; tier?: unknown; imagem?: unknown; mensagens?: unknown; contexto?: unknown };
+  let corpo: { prompt?: unknown; tier?: unknown; imagem?: unknown; mensagens?: unknown; contexto?: unknown; busca?: unknown };
   try {
     corpo = await request.json();
   } catch {
@@ -135,6 +169,8 @@ export async function POST(request: Request): Promise<Response> {
   const foto = typeof corpo.imagem === "string" ? /^data:(image\/(?:png|jpeg|webp|gif));base64,([A-Za-z0-9+/=]+)$/.exec(corpo.imagem) : null;
   if (typeof corpo.imagem === "string" && corpo.imagem && !foto) return Response.json({ error: "Imagem inválida. Use PNG, JPG ou WEBP." }, { status: 400 });
   const nivel: Nivel = corpo.tier === "complex" ? "complex" : "default";
+  // Busca na web só em pedidos de texto avulsos (Diretor Criativo e skill de copy), não no chat nem com foto.
+  const busca = corpo.busca === true && !conversa && !foto;
 
   const enc = new TextEncoder();
   const linha = (o: object) => enc.encode(JSON.stringify(o) + "\n");
@@ -143,6 +179,19 @@ export async function POST(request: Request): Promise<Response> {
     async start(controller) {
       try {
         if (provedor() === "openai") {
+          if (busca) {
+            let comecou = false;
+            try {
+              const fim = await streamComBusca(SISTEMA, prompt, (t) => { comecou = true; controller.enqueue(linha({ t })); });
+              if (fim === "refusal") controller.enqueue(linha({ error: "O agente recusou este pedido. Reformule e tente de novo." }));
+              else if (fim === "length") controller.enqueue(linha({ error: "A resposta ficou longa demais e foi cortada. Tente um pedido menor." }));
+              else controller.enqueue(linha({ done: true }));
+              return;
+            } catch (e) {
+              if (comecou) throw e;
+              console.error("openai: busca na web indisponível, seguindo sem busca", e instanceof Error ? e.message : e);
+            }
+          }
           const fim = await streamOpenAI(conversa ? (contexto ? `${SISTEMA_CHAT}\n\nContexto da agência (dados cadastrados, use só se for relevante):\n${contexto}` : SISTEMA_CHAT) : SISTEMA, conversa, prompt, foto, (t) => controller.enqueue(linha({ t })));
           if (fim === "refusal") controller.enqueue(linha({ error: "O agente recusou este pedido. Reformule e tente de novo." }));
           else if (fim === "length") controller.enqueue(linha({ error: "A resposta ficou longa demais e foi cortada. Tente um pedido menor." }));
@@ -157,6 +206,7 @@ export async function POST(request: Request): Promise<Response> {
           output_config: { effort: NIVEIS[nivel] },
           betas: ["server-side-fallback-2026-07-01"],
           fallbacks: "default",
+          ...(busca ? { tools: [{ type: "web_search_20260209" as const, name: "web_search" as const, max_uses: 5 }] } : {}),
           messages: conversa ?? [
             {
               role: "user",

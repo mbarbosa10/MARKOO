@@ -488,9 +488,9 @@ Responda somente com JSON: {"opcoes":[{"conceito":"...","fundo":{...},"camadas":
 
   // ---- Diretor Criativo: base de conhecimento + exemplos da casa (o que os usuários já pediram, salvaram e baixaram) ----
   const palavras = (t) => new Set(norm(t).split(/[^a-z0-9]+/).filter((w) => w.length > 3));
-  async function exemplosDaCasa(empresaId, pedido, max = 5) {
-    let itens = [];
-    try { itens = await listarDaEmpresa(empresaId); } catch (err) { console.warn(err); }
+  async function exemplosDaCasa(empresaId, pedido, max = 5, lista = null) {
+    let itens = lista || [];
+    if (!lista) { try { itens = await listarDaEmpresa(empresaId); } catch (err) { console.warn(err); } }
     const q = palavras(pedido);
     return itens
       .filter((x) => x.ideia || x.conceito)
@@ -516,7 +516,27 @@ Responda somente com JSON: {"opcoes":[{"conceito":"...","fundo":{...},"camadas":
     "FAIXA DIAGONAL: faixa de cor da marca atravessando a imagem na diagonal com o título em caixa alta, energia e movimento",
     "CÍRCULOS E INTERFACE: círculos finos concêntricos ligando foto e texto, rótulos tipo etiqueta de app, chip de vidro fosco com CTA",
   ];
-  const sortearDirecoes = (n) => DIRECOES.map((d) => [Math.random(), d]).sort((a, b) => a[0] - b[0]).slice(0, n).map((x) => x[1]);
+  // Tratamentos de cor e fundo: também variam por opção, para a campanha não repetir o mesmo degradê da marca em todo post.
+  const TRATAMENTOS = [
+    "FOTO NATURAL SEM OVERLAY: cores reais da cena, nenhum degradê; o texto fica numa área calma da própria foto ou num bloco sólido pequeno",
+    "FUNDO CLARO OFF-WHITE: base creme/papel com a foto em moldura ou recorte, texto escuro, cor da marca só em detalhes",
+    "COR CHAPADA DE DESTAQUE: bloco grande na cor de DESTAQUE da paleta (não a principal), contraste forte com a foto",
+    "DUOTONE: foto em duas cores da paleta da marca, estilo pôster",
+    "PRETO E BRANCO COM ACENTO: foto P&B com um único elemento ou palavra na cor da marca",
+    "LUZ QUENTE DOCUMENTAL: golden hour com tons terrosos e dourados, grão de filme, sem filtro de cor da marca por cima",
+    "TEXTURA E PAPEL: fundo com textura (papel kraft, concreto, tecido), colagem com fita ou recorte rasgado",
+    "NOITE / LOW-KEY: cena escura e dramática com luz pontual, texto claro, cor da marca em neon sutil ou contorno",
+    "SPLIT SCREEN: metade foto, metade cor sólida da paleta, texto na metade sólida",
+    "AÉREO E GRÁFICO: vista de cima (drone/top-down) com formas geométricas da marca sobrepostas",
+  ];
+  const chave = (t) => String(t || "").split(":")[0].trim();
+  const sortear = (lista, n, usados) => {
+    const ja = new Set((usados || []).map(chave));
+    const embaralha = (l) => l.map((d) => [Math.random(), d]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+    const novos = embaralha(lista.filter((d) => !ja.has(chave(d))));
+    return [...novos, ...embaralha(lista.filter((d) => ja.has(chave(d))))].slice(0, n);
+  };
+  const sortearDirecoes = (n, usados) => sortear(DIRECOES, n, usados);
 
   // Skill auxiliar ad-creative: reescreve o pedido como briefing completo e escreve o texto de cada arte (um ângulo por opção).
   async function copyParaCriativo(e, s, n, sample) {
@@ -533,7 +553,7 @@ PEDIDO DO USUÁRIO: "${s.ideia.trim()}"
 Primeiro reescreva o pedido no modelo da seção 1 (campo "briefing"), preenchendo produto, benefícios, público, tom e objetivo a partir da marca. Se o usuário já escreveu o texto da arte, mantenha exatamente o que ele escreveu na variação 1.
 Responda somente com JSON: {"briefing":"...","variacoes":[{"angulo":"","titulo":"","destaque":"","apoio":"","cta":""}]} com exatamente ${n} variação${n > 1 ? "ões" : ""}.`;
     try {
-      const r = await sample.json(pedido, { modelTier: "complex" });
+      const r = await sample.json(pedido, { modelTier: "complex", busca: true });
       const variacoes = (Array.isArray(r?.variacoes) ? r.variacoes : []).filter((v) => v?.titulo).slice(0, n);
       return { briefing: String(r?.briefing || "").slice(0, 1200), variacoes };
     } catch (err) { console.warn("copy", err); return { briefing: "", variacoes: [] }; }
@@ -544,9 +564,14 @@ TEXTO DA ARTE JÁ ESCRITO PELA SKILL DE COPY (use EXATAMENTE este texto, entre a
 ${c.variacoes.map((v, i) => `opção ${i + 1} [ângulo: ${v.angulo || "-"}]: título "${v.titulo}" (destaque: "${v.destaque || ""}") | apoio "${v.apoio || ""}" | CTA "${v.cta || ""}"`).join("\n")}
 `;
 
-  function promptCriativo(e, comLogo, n, s, exemplos, copy) {
+  // Últimos tratamentos usados nesta empresa (gravados no desenho de cada criativo salvo).
+  const usadosRecentes = (itens, k = 8) => itens.slice(0, k).map((x) => x.design || {}).filter((d) => d.direcao || d.tratamento);
+
+  function promptCriativo(e, comLogo, n, s, exemplos, copy, recentes = [], busca = false) {
     const vertical = s.formato === "vertical";
-    const direcoes = sortearDirecoes(n);
+    const direcoes = sortearDirecoes(n, recentes.map((d) => d.direcao));
+    const tratamentos = sortear(TRATAMENTOS, n, recentes.map((d) => d.tratamento));
+    s._direcoes = direcoes; s._tratamentos = tratamentos;
     return `${window.criativoBase?.texto || ""}
 
 ========== ESTA TAREFA ==========
@@ -559,7 +584,9 @@ PEDIDO DO USUÁRIO: "${s.ideia.trim()}"
 ${blocoCopy(copy)}DATA DE HOJE: ${new Date().toLocaleDateString("pt-BR")}
 FORMATO: vertical 4:5 (feed do Instagram, 1080x1350). Respiro generoso: o primeiro texto começa só abaixo de 14% da altura, logo e CTA ficam acima de 86% da altura, e há margem lateral de pelo menos 8%. Diga isso no prompt em inglês ("4:5 portrait composition; leave the top 14% and bottom 14% free of text and logo; generous breathing room above the headline").
 DIREÇÃO DE ARTE: ${direcoes.map((d, i) => `opção ${i + 1}: ${d}`).join(" | ")}. Cada opção segue a SUA direção, com tipografia, arranjo e grafismo claramente diferentes das outras; descreva no prompt a tipografia (família, peso, caixa alta ou baixa, tamanho relativo, palavra destacada) e o grafismo.
-LOGO: ${comLogo ? "há uma imagem de referência com o logo da marca; peça para reproduzi-lo fielmente, pequeno, num canto inferior, sem alterar formas nem cores e SEM caixa, quadrado, placa ou fundo atrás dele (o logo aparece direto sobre a imagem, como no arquivo de referência)" : "não há logo; peça para não inventar logotipo nem marca d'água"}
+TRATAMENTO DE COR E FUNDO: ${tratamentos.map((d, i) => `opção ${i + 1}: ${d}`).join(" | ")}.
+NÃO REPITA (já usado nos últimos criativos desta empresa): ${recentes.length ? recentes.map((d) => [d.direcao && chave(d.direcao), d.tratamento && chave(d.tratamento)].filter(Boolean).join(" + ")).join("; ") : "nada registrado ainda"}. Também está PROIBIDO o clichê que já cansou: degradê da cor principal da marca no topo (céu escurecido em verde ou azul) com título branco centralizado. Cada campanha precisa parecer uma campanha nova.
+${busca ? "PESQUISA: use a busca na web antes de escrever. Procure 3 referências atuais e reais (campanhas, posts de Instagram, portfólios de agência ou Behance) do segmento e do tema do pedido, e tire delas layout, tipografia e tratamento criativo para cada opção. Não copie marcas nem textos de terceiros. Liste as fontes em \"referencias\" de cada opção.\n" : ""}LOGO: ${comLogo ? "há uma imagem de referência com o logo da marca; peça para reproduzi-lo fielmente, pequeno, num canto inferior, sem alterar formas nem cores e SEM caixa, quadrado, placa ou fundo atrás dele (o logo aparece direto sobre a imagem, como no arquivo de referência)" : "não há logo; peça para não inventar logotipo nem marca d'água"}
 
 EXEMPLOS DA CASA (criativos anteriores desta empresa; use como gosto do cliente, nunca copie texto nem cena):
 ${blocoExemplos(exemplos)}
@@ -571,7 +598,7 @@ Evite: ${EVITAR}. Respeite também o que a marca quer evitar.
 Cada prompt: em inglês, de 120 a 220 palavras, em parágrafos curtos nesta ordem: cena e conceito; câmera e luz; paleta e composição; texto exato da imagem, em português, entre aspas, com a posição de cada bloco (e a palavra-chave a destacar em cor); logo; lista de "avoid".
 Cada item traz também "conceito": uma frase curta em português que explica a ideia ao usuário, citando o arco de história e o insight.
 
-Responda somente com JSON: {"ideias":[{"conceito":"...","prompt":"..."}]} com exatamente ${n} item${n > 1 ? "s" : ""}.`;
+Responda somente com JSON: {"ideias":[{"conceito":"...","prompt":"...","referencias":["título ou URL da referência usada"]}]} com exatamente ${n} item${n > 1 ? "s" : ""}.`;
   }
 
   // Sinal de que o usuário gostou: criativo baixado.
@@ -602,8 +629,10 @@ Responda somente com JSON: {"ideias":[{"conceito":"...","prompt":"..."}]} com ex
     const referencia = e.logo ? await logoPequeno(e.logo) : null;
     let ideias = [];
     try {
-      const [exemplos, copy] = await Promise.all([exemplosDaCasa(e.id, s.ideia), copyParaCriativo(e, s, n, sample)]);
-      const r = await sample.json(promptCriativo(e, !!referencia, n, s, exemplos, copy), { modelTier: "complex" });
+      let itens = [];
+      try { itens = await listarDaEmpresa(e.id); } catch (err) { console.warn(err); }
+      const [exemplos, copy] = await Promise.all([exemplosDaCasa(e.id, s.ideia, 5, itens), copyParaCriativo(e, s, n, sample)]);
+      const r = await sample.json(promptCriativo(e, !!referencia, n, s, exemplos, copy, usadosRecentes(itens), true), { modelTier: "complex", busca: true });
       ideias = (Array.isArray(r?.ideias) ? r.ideias : []).filter((x) => x?.prompt).slice(0, n);
     } catch (err) {
       console.warn(err);
@@ -620,6 +649,9 @@ Responda somente com JSON: {"ideias":[{"conceito":"...","prompt":"..."}]} com ex
       // A imagem pronta (com texto e logo) vira o fundo de um desenho sem camadas: baixar, salvar e reabrir continuam funcionando.
       const d = await window.markEditor.deSpec({ conceito: ideias[i].conceito, fundo: { cor: (e.cores || [])[0] || "#111111", escurecer: 0, prompt: ideias[i].prompt }, camadas: [] }, { formato: s.formato, cores: e.cores, fonte: e.fonte, logoSrc: null, bgSrc: r.value[0], bgPrompt: ideias[i].prompt });
       d.empresaId = e.id; d.empresa = e.nome; d.ideia = s.ideia; d.conceito = ideias[i].conceito || d.conceito;
+      // Guarda a direção e o tratamento usados: as próximas campanhas da empresa evitam repetir.
+      d.direcao = s._direcoes?.[i] || ""; d.tratamento = s._tratamentos?.[i] || "";
+      d.referencias = (Array.isArray(ideias[i].referencias) ? ideias[i].referencias : []).map(String).slice(0, 5);
       designs.push(d);
     }
     return { empresaId: e.id, empresa: e.nome, formato: s.formato, ideia: s.ideia, designs, aviso: usouAgente ? "" : "O agente não montou o pedido; usei uma versão simples." };
