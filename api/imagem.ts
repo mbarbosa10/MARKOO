@@ -15,7 +15,9 @@ async function descobrirModelo(chave: string, excluir: string): Promise<string |
 }
 // "high" renderiza texto e detalhes melhor (e custa mais por imagem); use OPENAI_IMAGE_QUALITY=medium para economizar.
 const QUALIDADE = ["low", "medium", "high"].includes(process.env.OPENAI_IMAGE_QUALITY ?? "") ? process.env.OPENAI_IMAGE_QUALITY! : "high";
-const TAMANHOS = { quadrado: "1024x1024", vertical: "1024x1536" } as const;
+// Post do Instagram em 4:5 (1024x1280). Se o modelo não aceitar esse tamanho, cai para 2:3 (1024x1536) e o app corta para 4:5.
+const TAMANHOS = { quadrado: "1024x1024", vertical: "1024x1280" } as const;
+const VERTICAL_RESERVA = "1024x1536";
 type Formato = keyof typeof TAMANHOS;
 
 type Corpo = { prompt?: unknown; formato?: unknown; n?: unknown; referencia?: unknown };
@@ -50,12 +52,13 @@ export async function POST(request: Request): Promise<Response> {
   const n = Math.min(Math.max(Number(corpo.n) || 1, 1), 3);
   const referencia = typeof corpo.referencia === "string" && corpo.referencia.startsWith("data:image/") ? corpo.referencia : null;
 
+  let tamanho: string = TAMANHOS[formato];
   const monta = (modelo: string): [Record<string, unknown>, Record<string, unknown>] => {
     if (modelo.startsWith("dall-e")) {
       const dalle = { model: modelo, prompt, size: formato === "quadrado" ? "1024x1024" : "1024x1792", n: 1, response_format: "b64_json" };
       return [dalle, dalle];
     }
-    const base = { model: modelo, prompt, size: TAMANHOS[formato], n };
+    const base = { model: modelo, prompt, size: tamanho, n };
     return [{ ...base, quality: QUALIDADE, output_format: "jpeg", output_compression: 85 }, base];
   };
   const enviar = async (opcoes: Record<string, unknown>): Promise<Response> => {
@@ -78,7 +81,7 @@ export async function POST(request: Request): Promise<Response> {
     let modelo = modeloDescoberto ?? MODELO;
     let [completas, minimas] = monta(modelo);
     r = await enviar(completas);
-    for (let volta = 0; volta < 2 && (r.status === 400 || r.status === 404); volta++) {
+    for (let volta = 0; volta < 3 && (r.status === 400 || r.status === 404); volta++) {
       const detalhe = await r.clone().json().catch(() => ({}));
       const texto = JSON.stringify(detalhe?.error ?? "");
       console.error("openai images", r.status, texto);
@@ -87,6 +90,11 @@ export async function POST(request: Request): Promise<Response> {
         const outro = await descobrirModelo(chave, modelo);
         if (!outro) break;
         modelo = modeloDescoberto = outro;
+        [completas, minimas] = monta(modelo);
+        r = await enviar(completas);
+      } else if (r.status === 400 && /size/i.test(texto) && tamanho !== VERTICAL_RESERVA && formato === "vertical") {
+        // tamanho 4:5 não aceito por este modelo: usa 2:3 e o app recorta para 4:5
+        tamanho = VERTICAL_RESERVA;
         [completas, minimas] = monta(modelo);
         r = await enviar(completas);
       } else if (volta === 0 && r.status === 400 && !/moderation|safety/i.test(texto)) {

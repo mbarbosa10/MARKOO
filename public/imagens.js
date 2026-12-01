@@ -191,7 +191,7 @@ Responda somente com JSON: {"ideias":[{"conceito":"...","prompt":"..."}]} com ex
       `Evite: ${EVITAR}.`,
       "Texto na imagem só se o usuário pediu, escrito exatamente como pediu, com contraste forte e sem erros; não invente preço, telefone nem endereço.",
       comLogo ? "LOGO: a imagem de referência é o logo da marca; reproduza-o fielmente, pequeno, num canto inferior." : "Não invente logotipos nem marca d'água.",
-      vertical ? "FORMATO vertical 2:3: conteúdo importante na faixa central (o Instagram recorta para 4:5 e 9:16), margem de segurança de 8% nas bordas." : "FORMATO quadrado 1:1, margem de segurança de 8% nas bordas.",
+      vertical ? "FORMATO vertical 4:5 (feed do Instagram): respiro acima do título, texto abaixo de 14% da altura, margem de segurança de 8% nas bordas." : "FORMATO quadrado 1:1, margem de segurança de 8% nas bordas.",
     ].filter(Boolean).join("\n\n");
   }
 
@@ -531,7 +531,7 @@ ${blocoMarca(e)}
 
 PEDIDO DO USUÁRIO: "${s.ideia.trim()}"
 DATA DE HOJE: ${new Date().toLocaleDateString("pt-BR")}
-FORMATO: ${vertical ? "a imagem sai em 2:3 e o post é cortado para 4:5: as faixas de cerca de 9% no topo e na base SOMEM. Por isso o primeiro texto começa só abaixo de 18% da altura (respiro generoso acima do título), logo e CTA ficam acima de 82% da altura, e há margem lateral de pelo menos 8%. Diga isso no prompt em inglês (\"leave the top 18% and bottom 18% free of text and logo; generous breathing room above the headline\")" : "quadrado 1:1: o primeiro texto começa abaixo de 12% da altura (respiro acima do título) e há margem de pelo menos 10% em todas as bordas"}
+FORMATO: vertical 4:5 (feed do Instagram, 1080x1350). Respiro generoso: o primeiro texto começa só abaixo de 14% da altura, logo e CTA ficam acima de 86% da altura, e há margem lateral de pelo menos 8%. Diga isso no prompt em inglês ("4:5 portrait composition; leave the top 14% and bottom 14% free of text and logo; generous breathing room above the headline").
 DIREÇÃO DE ARTE: ${direcoes.map((d, i) => `opção ${i + 1}: ${d}`).join(" | ")}. Cada opção segue a SUA direção, com tipografia, arranjo e grafismo claramente diferentes das outras; descreva no prompt a tipografia (família, peso, caixa alta ou baixa, tamanho relativo, palavra destacada) e o grafismo.
 LOGO: ${comLogo ? "há uma imagem de referência com o logo da marca; peça para reproduzi-lo fielmente, pequeno, num canto inferior, sem alterar formas nem cores e SEM caixa, quadrado, placa ou fundo atrás dele (o logo aparece direto sobre a imagem, como no arquivo de referência)" : "não há logo; peça para não inventar logotipo nem marca d'água"}
 
@@ -568,7 +568,8 @@ Responda somente com JSON: {"ideias":[{"conceito":"...","prompt":"..."}]} com ex
     if (!e) throw new Error(lista.length ? `Não achei a empresa "${nome}" no Business Design. Cadastradas: ${lista.map((x) => x.nome).join(", ")}.` : "Não há empresas cadastradas no Business Design.");
     if (!window.markEditor) throw new Error("O editor de posts não carregou. Recarregue a página.");
     const n = Math.min(3, Math.max(1, Math.round(Number(qtd)) || 2));
-    const s = { ideia: String(pedido || ""), tipo: "auto", perguntas: [], respostas: {}, formato: formato === "quadrado" ? "quadrado" : "vertical", salvas: [] };
+    // Mateus (2026-12-01): todo criativo sai em 4:5, o formato do feed do Instagram.
+    const s = { ideia: String(pedido || ""), tipo: "auto", perguntas: [], respostas: {}, formato: "vertical", salvas: [] };
     if (!s.ideia.trim()) throw new Error("Faltou dizer o que o post deve comunicar.");
     const { imagem, sample } = await capacidades();
     // O texto da arte e o logo nascem dentro do modelo de imagem: o logo da empresa vai sempre como referência.
