@@ -97,6 +97,18 @@
         return erros;
       },
     },
+    {
+      id: "diferente-do-historico", origem: "2026-12-01: Mateus pediu que nada saia igual ou parecido com o que já foi gerado",
+      verificar: (lista, c) => {
+        const hist = (c.historico || []).filter((h) => h.conceito || h.prompt);
+        const erros = [];
+        lista.forEach((x, i) => {
+          const k = hist.findIndex((h) => (h.conceito && parecidos(x.conceito, h.conceito) > 0.5) || (h.prompt && parecidos(x.prompt, h.prompt) > 0.6));
+          if (k >= 0) erros.push({ regra: "diferente-do-historico", opcao: i, msg: `opção ${i + 1} repete um criativo recente da empresa ("${String(hist[k].conceito || hist[k].prompt).slice(0, 80)}"); troque o conceito e a cena por uma abordagem realmente diferente` });
+        });
+        return erros;
+      },
+    },
   ];
 
   function verificar(ideias, ctx) {

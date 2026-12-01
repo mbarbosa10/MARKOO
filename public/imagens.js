@@ -670,6 +670,7 @@ Responda somente com JSON: {"ideias":[{"conceito":"...","prompt":"...","referenc
       try { itens = await listarDaEmpresa(e.id); } catch (err) { console.warn(err); }
       const [exemplos, copy] = await Promise.all([exemplosDaCasa(e.id, s.ideia, 5, itens), copyParaCriativo(e, s, n, sample)]);
       s._copy = copy;
+      s._itens = itens;
       const r = await sample.json(promptCriativo(e, !!referencia, n, s, exemplos, copy, usadosRecentes(itens), true), { modelTier: "complex", busca: true });
       ideias = (Array.isArray(r?.ideias) ? r.ideias : []).filter((x) => x?.prompt).slice(0, n);
     } catch (err) {
@@ -677,7 +678,7 @@ Responda somente com JSON: {"ideias":[{"conceito":"...","prompt":"...","referenc
     }
     const usouAgente = ideias.length > 0;
     if (!usouAgente) ideias = [{ conceito: "", prompt: promptLocal(e, !!referencia, s) }];
-    if (usouAgente) ideias = await passarLint(ideias, { fonte: fonteDe(e), fonteChave: e.fonte || "moderna", comLogo: !!referencia, copy: s._copy, serie: ehCarrossel(s.ideia) }, sample);
+    if (usouAgente) ideias = await passarLint(ideias, { fonte: fonteDe(e), fonteChave: e.fonte || "moderna", comLogo: !!referencia, copy: s._copy, serie: ehCarrossel(s.ideia), historico: (s._itens || []).slice(0, 12).map((x) => ({ conceito: x.conceito || x.design?.conceito || "", prompt: x.design?.fundo?.prompt || "" })) }, sample);
     const ref = referencia ? { referencia } : {};
     // Um pedido por conceito, em paralelo, para as opções saírem realmente diferentes.
     const rs = await Promise.allSettled(ideias.map((x) => imagem.gerar({ prompt: comTrava(x.prompt, e), formato: s.formato, n: 1, ...ref })));
@@ -755,6 +756,18 @@ Responda somente com JSON: {"ideias":[{"conceito":"...","prompt":"...","referenc
     return itens;
   }
 
+  // Histórico leve (sem links de imagem) para o contexto do agente e para o lint de repetição.
+  async function historicoDaEmpresa(empresaId, k = 12) {
+    const { db } = await capacidades();
+    const snap = await db.collection(`empresas/${empresaId}/imagens`).orderBy("criadoEm", "desc").limit(k).get();
+    return snap.docs.map((d) => d.data());
+  }
+  const historicoTexto = (itens) => itens.map((x) => {
+    const d = x.design || {};
+    const estilo = [chave(d.direcao), chave(d.tratamento)].filter(Boolean).join(" + ");
+    return `- ${String(x.criadoEm || "").slice(0, 10)} criativo${x.baixadoEm ? " (baixado: o cliente gostou)" : ""}: pedido "${String(x.ideia || d.ideia || "").slice(0, 140)}"${x.conceito || d.conceito ? ` · conceito: ${String(x.conceito || d.conceito).slice(0, 140)}` : ""}${estilo ? ` · estilo: ${estilo}` : ""}`;
+  }).join("\n");
+
   const comoDataUrl = async (url) => {
     try {
       const b = await (await fetch(url)).blob();
@@ -777,7 +790,7 @@ Responda somente com JSON: {"ideias":[{"conceito":"...","prompt":"...","referenc
     return d;
   }
 
-  window.imagensIA = { gerarParaChat, salvarDoChat, listarDaConversa, listarDaEmpresa, exemplosDaCasa, marcarBaixada, reabrir, novoFundo, empresas: empresasChat };
+  window.imagensIA = { historicoDaEmpresa, historicoTexto, gerarParaChat, salvarDoChat, listarDaConversa, listarDaEmpresa, exemplosDaCasa, marcarBaixada, reabrir, novoFundo, empresas: empresasChat };
 
   // A tela "Imagens IA" saiu do menu: a criação de imagens acontece no chat. Este módulo só serve o chat e o Business Design.
 })();

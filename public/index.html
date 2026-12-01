@@ -2253,13 +2253,29 @@ async function chatMemorias(e){
   return chat.mem[e.id];
 }
 const chatListaEmpresas = ex => soc.empresas.filter(e => e !== ex).slice(0, 30).map(e => `- ${e.nome || "Empresa"}${e.segmento ? ` (${e.segmento})` : ""}${e.cidade ? `, ${e.cidade}` : ""}`).join("\n");
+// Histórico de conteúdos e campanhas da empresa: o Mark parte do que já foi feito para não repetir (Mateus, 2026-12-01).
+async function chatHistorico(e){
+  chat.hist ||= {};
+  const h = chat.hist[e.id];
+  if (h && Date.now() - h.em < 120000) return h.texto;
+  let criativos = "";
+  try { if (window.imagensIA?.historicoDaEmpresa) criativos = window.imagensIA.historicoTexto(await window.imagensIA.historicoDaEmpresa(e.id, 12)); } catch (err) { console.warn("histórico", err); }
+  const nome = String(e.nome || "").trim().toLowerCase();
+  const camps = state.planos.filter(p => nome && String(p.briefing?.cliente || p.cliente || "").trim().toLowerCase() === nome).slice(0, 6)
+    .map(p => { const b = p.briefing || {}; return `- ${String(p.criadoEm || "").slice(0, 10)} campanha "${p.titulo || b.produto || "sem título"}" (${p.status || "rascunho"})${b.objetivoNegocio || b.resultado ? ` · objetivo: ${String(b.objetivoNegocio || b.resultado).slice(0, 100)}` : ""}${b.publico ? ` · público: ${String(b.publico).slice(0, 100)}` : ""}`; }).join("\n");
+  const texto = `HISTÓRICO DE CONTEÚDOS (criativos já gerados, mais recentes primeiro; não repita tema, ângulo nem estilo):\n${criativos || "nenhum criativo ainda."}\n\nCAMPANHAS DESTA EMPRESA NA MARKOO:\n${camps || "nenhuma ainda."}`;
+  chat.hist[e.id] = { em: Date.now(), texto };
+  return texto;
+}
 async function chatContexto(res){
   const M = window.markMemoria;
   if (res.empresa && M) {
     const mem = await chatMemorias(res.empresa), outras = chatListaEmpresas(res.empresa);
+    const hist = await chatHistorico(res.empresa);
     return [`EMPRESA ATIVA: ${res.empresa.nome}. Responda já sabendo tudo abaixo: não peça de novo o que está aqui e não use dados de outras empresas.`,
       "PERFIL:\n" + M.perfilTexto(res.empresa),
-      mem.length ? "MEMÓRIA (aprendida em conversas anteriores, mais recentes primeiro):\n" + M.memoriaTexto(mem, 4500) : "MEMÓRIA: ainda vazia.",
+      hist,
+      mem.length ? "MEMÓRIA (aprendida em conversas anteriores, mais recentes primeiro):\n" + M.memoriaTexto(mem, 3200) : "MEMÓRIA: ainda vazia.",
       outras ? "OUTRAS EMPRESAS CADASTRADAS (nunca misture os dados delas com os desta):\n" + outras : ""].filter(Boolean).join("\n\n").slice(0, 11500);
   }
   if (res.duvida?.length) return `EMPRESA NÃO DEFINIDA: a pessoa citou mais de uma empresa (${res.duvida.map(e => e.nome).join(", ")}). Antes de responder algo que dependa dos dados de uma delas, pergunte de qual se trata.\n\nEMPRESAS CADASTRADAS:\n${chatListaEmpresas(null)}`;
@@ -2423,6 +2439,7 @@ async function chatSalvarImagens(c, designs){
       d.salva = true;
     } catch (e) { console.warn("salvar imagem", e); }
   }
+  if (chat.hist && designs[0]) delete chat.hist[designs[0].empresaId];
   chatGaleriaCarregar(c);
 }
 function chatGaleriaHtml(c){
@@ -2506,7 +2523,7 @@ async function chatAcao(op, i, k){
     a.estado = "gerando"; a.erro = null; chatPintaMsg(i); window.markPet?.reage("pensa");
     try {
       const r = await window.imagensIA.gerarParaChat(a);
-      m.designs = r.designs; r.designs.forEach(d => { d.conversaId = c.id || null; }); chatSalvarImagens(c, r.designs); a.empresaId = r.empresaId; a.empresa = r.empresa; a.estado = "pronto"; chat.painel = c.painelPref !== "fechado"; a.formatoReal = r.formato; a.erro = r.aviso || r.designs.map(d => d.aviso).find(Boolean) || null;
+      m.designs = r.designs; r.designs.forEach(d => { d.conversaId = c.id || null; }); chatSalvarImagens(c, r.designs); if (chat.hist) delete chat.hist[r.empresaId]; a.empresaId = r.empresaId; a.empresa = r.empresa; a.estado = "pronto"; chat.painel = c.painelPref !== "fechado"; a.formatoReal = r.formato; a.erro = r.aviso || r.designs.map(d => d.aviso).find(Boolean) || null;
       chat.edEstado = chat.edEstado || {}; chat.edEstado.sel = r.designs[0]?.id; chat.edEstado.camada = "fundo"; chat.aba = "editor";
       window.markPet?.reage("ok");
     } catch (e) { console.warn(e); a.estado = "proposta"; a.erro = e?.message || "Não consegui gerar as imagens."; window.markPet?.reage("erro"); }

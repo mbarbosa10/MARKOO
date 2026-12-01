@@ -47,3 +47,9 @@ test("opcoes-diferentes, exceto em carrossel", () => {
 test("toda regra registra a falha de origem", () => {
   [...lint.REGRAS, ...lint.REGRAS_CONJUNTO].forEach((r) => assert.ok(r.origem, r.id));
 });
+test("diferente-do-historico: conceito ou prompt repetido de criativo recente", () => {
+  const hist = [{ conceito: "Produtor no campo ao pôr do sol mostrando o celular", prompt: bom }];
+  const c = { ...ctx, historico: hist };
+  assert.ok(lint.verificar([{ conceito: "Produtor no campo ao pôr do sol mostrando o celular", prompt: "x" }], c).some((e) => e.regra === "diferente-do-historico"));
+  assert.ok(!lint.verificar([{ conceito: "Mapa de talhões desenhado à mão", prompt: "Top-down illustration of field plots" }], c).some((e) => e.regra === "diferente-do-historico"));
+});
