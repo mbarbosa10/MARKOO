@@ -423,6 +423,17 @@ button.brand:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .rec{margin-top:12px;display:flex;flex-direction:column;gap:2px;min-height:0}
 .rec-t{font-size:.75rem;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:6px 12px}
 .rec-l{display:flex;flex-direction:column;gap:1px;max-height:var(--rec-max-h);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.rec-g{display:flex;flex-direction:column;gap:1px}
+.rec-g+.rec-g{margin-top:4px}
+.rec-gh{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:8px;padding:8px 12px 8px 8px;border-radius:var(--r-sm);font-size:.85rem;font-weight:600;color:var(--ink)}
+.rec-gh:hover{background:var(--hover)}
+.rec-gh:focus-visible{outline:2px solid var(--brand);outline-offset:-2px}
+.rec-chev{flex:none;color:var(--muted);transition:transform .15s ease}
+.rec-gh[aria-expanded="true"] .rec-chev{transform:rotate(90deg)}
+.rec-gn{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rec-c{flex:none;font-size:.75rem;font-weight:500;color:var(--muted)}
+.rec-gl{display:flex;flex-direction:column;gap:1px;padding-left:16px}
+.rec-gl .rec-mais{margin-left:8px}
 .rec-mais{all:unset;box-sizing:border-box;cursor:pointer;align-self:flex-start;margin:4px 0 0 4px;padding:4px 8px;border-radius:var(--r-sm);font-size:.75rem;font-weight:500;color:var(--muted)}
 .rec-mais:hover{background:var(--hover);color:var(--ink)}
 .rec-mais:focus-visible{outline:2px solid var(--brand);outline-offset:-2px}

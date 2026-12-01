@@ -43,7 +43,7 @@
         <button class="nav-i sub" id="btnPosts" type="button" data-nav="social" title="Cronogramas"><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="13" height="12" rx="2"/><path d="M3.5 8.5h13M7 3v3M13 3v3M7 11.5h2M11 11.5h2M7 14h2"/></svg><span class="txt">Cronogramas</span></button>
       </div>
     </nav>
-    <div class="rec" id="recentes"><div class="rec-t">Recentes</div><div class="rec-l" id="recList"></div><button class="rec-mais" id="recMais" type="button" data-chat="mais" hidden>Mostrar mais</button></div>
+    <div class="rec" id="recentes"><div class="rec-t">Recentes</div><div class="rec-l" id="recList"></div><button class="rec-mais" id="recMais" type="button" data-chat="mais" hidden>Carregar conversas antigas</button></div>
     <button class="mt-auto flex w-full cursor-pointer appearance-none items-center gap-3 rounded-md border border-solid border-border bg-background px-3 py-2 text-left font-sans text-sm text-text hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-text [.mini_&]:justify-center [.mini_&]:border-0 [.mini_&]:bg-transparent [.mini_&]:px-0" id="userCard" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="userMenu" title="Conta"><span class="grid h-8 w-8 flex-none place-items-center rounded-full bg-primary text-xs font-semibold tracking-wide text-primary-ink" id="userAv" aria-hidden="true">·</span><span class="min-w-0 flex-1 truncate text-sm font-semibold [.mini_&]:hidden" id="userNome">Usuário</span><svg class="flex-none text-text-muted [.mini_&]:hidden" viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 12 4-4 4 4"/></svg></button>
     <div class="fixed z-menu flex min-w-menu flex-col gap-1 rounded-lg border border-solid border-border bg-background p-2 text-text shadow-lg [&[hidden]]:hidden" id="userMenu" role="menu" aria-label="Menu do usuário" hidden>
       <div class="px-3 pb-1 pt-2 text-xs font-semibold uppercase tracking-wider text-text-muted" id="umTemaLbl">Aparência</div>
@@ -2215,8 +2215,8 @@ document.addEventListener("click", ev => {
 function irHome(){ state.atual = null; state.versoes = []; state.erro = null; state.etapa = "home"; render(); }
 
 /* ---------------- Chat (Início): conversa com o agente, salva por usuário ---------------- */
-const REC_PASSO = 15;
-const chat = { atual: null, lista: [], nome: "", texto: "", planos: {}, painel: false, mem: {}, recN: REC_PASSO, recLimite: 40, recMais: false };
+const REC_PASSO = 40;
+const chat = { atual: null, lista: [], nome: "", texto: "", planos: {}, painel: false, mem: {}, recLimite: 60, recMais: false, recAberto: {}, recGN: {} };
 const chatVazia = () => ({ id: null, titulo: "", msgs: [], criadoEm: null, erro: null, busy: false, empresaId: null, memIdx: 0, painelPref: null });
 chat.atual = chatVazia();
 const CHAT_SUG = [
@@ -2396,20 +2396,32 @@ async function chatSalvar(c){
   chatListaPinta();
   if (db) { try { await db.doc("conversas/" + c.id).set(JSON.parse(JSON.stringify(doc))); } catch (e) { console.warn("conversa", e); } }
 }
+// Recentes agrupadas por empresa (projeto). A conversa muda de grupo sozinha quando o chat detecta a empresa.
+const REC_GRUPO = 5;
+const recItem = (x, ativa) => `<div class="rec-r"><button class="rec-i" type="button" data-chat="abrir" data-id="${esc(x.id)}" title="${esc(x.titulo)}" aria-current="${x.id === ativa}">${esc(x.titulo || "Conversa")}</button><button class="rec-x" type="button" data-chat="apagar" data-id="${esc(x.id)}" aria-label="Apagar conversa ${esc(x.titulo)}" title="Apagar"><svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M5 5l10 10M15 5 5 15"/></svg></button></div>`;
 function chatListaPinta(){
   const el = $("#recList"); if (!el) return;
   const ativa = state.etapa === "home" ? chat.atual.id : null;
-  // Limite visível + "Mostrar mais": a lista rola dentro do próprio contêiner e não estoura o menu.
-  const vis = chat.lista.slice(0, chat.recN), mais = chat.lista.length > chat.recN || chat.recMais;
-  el.innerHTML = vis.length ? vis.map(x => `<div class="rec-r"><button class="rec-i" type="button" data-chat="abrir" data-id="${esc(x.id)}" title="${esc(x.titulo)}" aria-current="${x.id === ativa}">${esc(x.titulo || "Conversa")}</button><button class="rec-x" type="button" data-chat="apagar" data-id="${esc(x.id)}" aria-label="Apagar conversa ${esc(x.titulo)}" title="Apagar"><svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M5 5l10 10M15 5 5 15"/></svg></button></div>`).join("") : `<div class="rec-vazio">As conversas aparecem aqui.</div>`;
-  const b = $("#recMais"); if (b) b.hidden = !mais;
+  const nomeDe = id => soc.empresas.find(e => e.id === id)?.nome;
+  const grupos = new Map();
+  for (const x of chat.lista) { const k = x.empresaId && nomeDe(x.empresaId) ? x.empresaId : ""; if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(x); }
+  // Ordem: empresa com a conversa mais recente primeiro; "Sem empresa" sempre no fim.
+  const chaves = [...grupos.keys()].sort((a, b) => (a === "") - (b === ""));
+  const kAtiva = ativa ? ([...grupos.entries()].find(([, l]) => l.some(x => x.id === ativa))?.[0]) : undefined;
+  // Ao abrir ou reclassificar a conversa ativa, o grupo dela abre sozinho.
+  const marca = `${ativa}|${kAtiva}`;
+  if (kAtiva !== undefined && chat.recMarca !== marca) { chat.recMarca = marca; chat.recAberto[kAtiva] = true; chat.recRolar = ativa; }
+  el.innerHTML = chaves.length ? chaves.map((k, gi) => {
+    const l = grupos.get(k), aberto = chat.recAberto[k] ?? gi < 2, n = chat.recGN[k] || REC_GRUPO;
+    return `<div class="rec-g"><button class="rec-gh" type="button" data-chat="grupo" data-id="${esc(k)}" aria-expanded="${aberto}"><svg class="rec-chev" viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 6 4 4-4 4"/></svg><span class="rec-gn">${esc(k ? nomeDe(k) : "Sem empresa")}</span><span class="rec-c">${l.length}</span></button>${aberto ? `<div class="rec-gl">${l.slice(0, n).map(x => recItem(x, ativa)).join("")}${l.length > n ? `<button class="rec-mais" type="button" data-chat="mais-grupo" data-id="${esc(k)}">Mostrar mais</button>` : ""}</div>` : ""}</div>`;
+  }).join("") : `<div class="rec-vazio">As conversas aparecem aqui.</div>`;
+  const b = $("#recMais"); if (b) b.hidden = !chat.recMais;
+  if (chat.recRolar) { const it = el.querySelector(`.rec-i[aria-current="true"]`); chat.recRolar = null; it?.scrollIntoView({ block: "nearest" }); }
 }
-// Carrega mais conversas: amplia o limite visível e, se precisar, a consulta.
-function chatMostrarMais(){
-  chat.recN += REC_PASSO; chatListaPinta();
-  if (chat.recN >= chat.recLimite) { chat.recLimite = chat.recN + REC_PASSO; chatOuvir(); }
-  const l = $("#recList"); if (l) requestAnimationFrame(() => l.scrollTo({ top: l.scrollHeight, behavior: "smooth" }));
-}
+function chatGrupo(k){ const el = $("#recList"); const aberto = el?.querySelector(`.rec-gh[data-id="${CSS.escape(k)}"]`)?.getAttribute("aria-expanded") === "true"; chat.recAberto[k] = !aberto; chatListaPinta(); }
+function chatMaisGrupo(k){ chat.recGN[k] = (chat.recGN[k] || REC_GRUPO) + 10; chatListaPinta(); }
+// Carrega conversas mais antigas do banco.
+function chatMostrarMais(){ chat.recLimite += REC_PASSO; chatOuvir(); }
 function chatOuvir(){
   if (!db || !me) return;
   chat.recOff?.();
@@ -2592,6 +2604,8 @@ document.addEventListener("click", ev => {
     else if (a === "abrir") chatAbrir(t.dataset.id);
     else if (a === "apagar") chatApagar(t.dataset.id);
     else if (a === "mais") chatMostrarMais();
+    else if (a === "grupo") chatGrupo(t.dataset.id);
+    else if (a === "mais-grupo") chatMaisGrupo(t.dataset.id);
     else if (a === "acao") chatAcao(t.dataset.op, Number(t.dataset.i), Number(t.dataset.k));
     else if (a === "sug") {
       const x = CHAT_SUG[Number(t.dataset.i)];
@@ -2600,7 +2614,7 @@ document.addEventListener("click", ev => {
     }
   }
   if (ev.target.closest("#btnMenu")) return menuAbrir(true);
-  if (ev.target.closest("#btnFechaMenu, #scrim") || (document.body.classList.contains("menu") && ev.target.closest("#side .nav-i:not(.nav-grp), #side [data-chat]:not([data-chat=mais])"))) menuAbrir(false);
+  if (ev.target.closest("#btnFechaMenu, #scrim") || (document.body.classList.contains("menu") && ev.target.closest("#side .nav-i:not(.nav-grp), #side [data-chat]:not([data-chat=mais]):not([data-chat=grupo]):not([data-chat=mais-grupo])"))) menuAbrir(false);
 });
 document.addEventListener("keydown", ev => {
   if (ev.key === "Escape" && document.body.classList.contains("menu")) return menuAbrir(false);
@@ -3323,6 +3337,7 @@ function socOuvir(){
   if (!db) return;
   db.collection("empresas").orderBy("atualizadoEm", "desc").onSnapshot(snap => {
     soc.empresas = snap.docs.map(x => x.data());
+    chatListaPinta();
     if (!soc.empresaId && soc.empresas.length) soc.empresaId = soc.empresas[0].id;
     const digitando = document.activeElement?.closest?.("#main") && document.activeElement.matches("input,textarea,select");
     if (!digitando && (state.etapa === "empresas" || state.etapa === "social")) { if (state.etapa === "social" && soc.cronos === null && soc.empresaId) carregarCronos(); render(); }
