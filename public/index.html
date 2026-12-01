@@ -1942,6 +1942,7 @@ function render(){
   if (state.etapa === "inicio") { main.innerHTML = viewInicio() + `<div class="mark-canto" aria-hidden="false"><div class="balao mini" role="note">Anúncios? Aqui nós podemos ir muito longe! <span aria-hidden="true">😆</span></div><img src="mark2.png" alt="Mark lendo um papel" width="167" height="191"></div>`; return; }
   if (state.etapa === "gestores") { main.innerHTML = viewGestores(); return; }
   if (state.etapa === "campanhas") { main.innerHTML = viewCampanhas(); return; }
+  if (state.etapa === "projeto") { main.innerHTML = viewProjeto(); return; }
   if (state.etapa === "empresas") { main.innerHTML = viewEmpresas(); return; }
   if (state.etapa === "social") { main.innerHTML = viewSocial(); return; }
   let body = "";
@@ -2412,25 +2413,23 @@ function chatListaPinta(){
   // Empresa com a conversa mais recente primeiro; "Sem empresa" sempre no fim.
   const chaves = [...grupos.keys()].sort((a, b) => (a === "") - (b === ""));
   const kAtiva = ativa ? [...grupos.entries()].find(([, l]) => l.some(x => x.id === ativa))?.[0] : undefined;
-  el.innerHTML = chaves.length ? chaves.map(k => `<button class="rec-gh" type="button" data-chat="projeto" data-id="${esc(k)}" aria-haspopup="dialog" aria-expanded="${chat.recProj === k}" aria-current="${kAtiva === k}"><span class="rec-gn">${esc(recNome(k))}</span><span class="rec-c">${grupos.get(k).length}</span><svg class="rec-chev" viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 6 4 4-4 4"/></svg></button>`).join("") : `<div class="rec-vazio">As conversas aparecem aqui.</div>`;
-  recPainelPinta();
+  el.innerHTML = chaves.length ? chaves.map(k => `<button class="rec-gh" type="button" data-chat="projeto" data-id="${esc(k)}" aria-current="${state.etapa === "projeto" && chat.recProj === k ? "page" : kAtiva === k}"><span class="rec-gn">${esc(recNome(k))}</span><span class="rec-c">${grupos.get(k).length}</span><svg class="rec-chev" viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 6 4 4-4 4"/></svg></button>`).join("") : `<div class="rec-vazio">As conversas aparecem aqui.</div>`;
+  if (state.etapa === "projeto") { const m = $("#main"); if (m) m.innerHTML = viewProjeto(); }
 }
-// Painel ao lado do menu com as conversas do projeto escolhido.
-function recPainelPinta(){
-  let p = $("#recPainel");
-  if (chat.recProj == null) { if (p) p.hidden = true; return; }
-  if (!p) { p = document.createElement("section"); p.id = "recPainel"; p.className = "rec-painel"; p.setAttribute("role", "dialog"); p.setAttribute("aria-label", "Conversas do projeto"); document.body.appendChild(p); }
-  const k = chat.recProj, l = recGrupos().get(k) || [], ativa = state.etapa === "home" ? chat.atual.id : null;
-  const lado = $("#side")?.getBoundingClientRect();
-  p.style.setProperty("--rec-painel-x", `${Math.max(0, Math.round(lado?.right || 0))}px`);
-  p.innerHTML = `<div class="rec-ph"><div class="rec-pt"><span class="rec-gn">${esc(recNome(k))}</span><span class="rec-c">${l.length} conversa${l.length === 1 ? "" : "s"}</span></div><button class="rec-x rec-pf" type="button" data-chat="projeto-fechar" aria-label="Fechar"><svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M5 5l10 10M15 5 5 15"/></svg></button></div>
-  ${k ? `<button class="nav-i rec-pn" type="button" data-chat="projeto-nova" data-id="${esc(k)}"><svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M10 4.5v11M4.5 10h11"/></svg><span>Nova conversa neste projeto</span></button>` : ""}
-  <div class="rec-pl">${l.length ? l.map(x => recItem(x, ativa)).join("") : `<div class="rec-vazio">Nenhuma conversa ainda.</div>`}${chat.recMais ? `<button class="rec-mais" type="button" data-chat="mais">Carregar conversas antigas</button>` : ""}</div>`;
-  p.hidden = false;
+// Tela do projeto: substitui o conteúdo principal pela lista de conversas da empresa.
+const recQuando = iso => { const d = new Date(iso); if (isNaN(d)) return ""; const dias = Math.floor((Date.now() - d) / 864e5); return dias <= 0 ? "Hoje" : dias === 1 ? "Ontem" : dias < 7 ? `Há ${dias} dias` : d.toLocaleDateString("pt-BR", { day: "2-digit", month: "short" }); };
+function viewProjeto(){
+  const k = chat.recProj ?? "", l = recGrupos().get(k) || [], e = soc.empresas.find(x => x.id === k);
+  const resumo = x => chatTira(x.msgs?.find(m => m.role === "user")?.content || "").slice(0, 140);
+  return `<section class="mx-auto flex w-full max-w-content flex-col gap-6 px-page py-8">
+    <nav class="flex items-center gap-2 text-sm text-text-muted" aria-label="Você está em"><span>Projetos</span><span aria-hidden="true">›</span><strong class="font-medium text-text">${esc(recNome(k))}</strong></nav>
+    <div class="flex flex-wrap items-center justify-between gap-4"><div class="flex min-w-0 items-center gap-3">${e ? avatarEmp(e) : ""}<div class="flex min-w-0 flex-col"><h1 class="m-0 truncate text-2xl font-semibold">${esc(recNome(k))}</h1><span class="text-sm text-text-muted">${l.length} conversa${l.length === 1 ? "" : "s"}</span></div></div>${k ? `<button class="b primary" type="button" data-chat="projeto-nova" data-id="${esc(k)}">Nova conversa neste projeto</button>` : ""}</div>
+    ${l.length ? `<ul class="m-0 flex list-none flex-col overflow-hidden rounded-lg border border-solid border-border bg-surface p-0">${l.map((x, i) => `<li class="flex items-center gap-2 ${i ? "border-0 border-t border-solid border-border" : ""}"><button type="button" data-chat="abrir" data-id="${esc(x.id)}" class="flex min-w-0 flex-1 cursor-pointer appearance-none flex-col gap-1 border-0 bg-transparent px-4 py-3 text-left font-sans hover:bg-surface-hover focus-visible:bg-surface-hover"><span class="truncate text-base font-medium text-text">${esc(x.titulo || "Conversa")}</span>${resumo(x) ? `<span class="truncate text-sm text-text-muted">${esc(resumo(x))}</span>` : ""}</button><span class="flex-none text-xs text-text-muted">${esc(recQuando(x.atualizadoEm))}</span><button type="button" data-chat="apagar" data-id="${esc(x.id)}" aria-label="Apagar conversa ${esc(x.titulo)}" title="Apagar" class="mr-2 grid h-8 w-8 flex-none cursor-pointer appearance-none place-items-center rounded-md border-0 bg-transparent text-text-muted hover:bg-surface-hover hover:text-text"><svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M5 5l10 10M15 5 5 15"/></svg></button></li>`).join("")}</ul>` : `<p class="text-sm text-text-muted">Nenhuma conversa neste projeto ainda.</p>`}
+    ${chat.recMais ? `<button class="b sm ghost self-start" type="button" data-chat="mais">Carregar conversas antigas</button>` : ""}
+  </section>`;
 }
-function chatProjeto(k){ chat.recProj = chat.recProj === k ? null : k; chatListaPinta(); if (chat.recProj != null) $("#recPainel .rec-i, #recPainel .rec-pn")?.focus(); }
-function chatProjetoFechar(){ if (chat.recProj == null) return; const k = chat.recProj; chat.recProj = null; chatListaPinta(); $(`#recList .rec-gh[data-id="${CSS.escape(k)}"]`)?.focus(); }
-function chatNovaNoProjeto(k){ chat.recProj = null; chatNova(); chat.atual.empresaId = k || null; render(); chatListaPinta(); }
+function chatProjeto(k){ if (document.body.classList.contains("menu")) menuAbrir(false); chat.recProj = k; state.atual = null; state.versoes = []; state.erro = null; state.etapa = "projeto"; render(); chatListaPinta(); window.scrollTo({ top: 0 }); }
+function chatNovaNoProjeto(k){ chatNova(); chat.atual.empresaId = k || null; render(); chatListaPinta(); }
 // Carrega conversas mais antigas do banco.
 function chatMostrarMais(){ chat.recLimite += REC_PASSO; chatOuvir(); }
 function chatOuvir(){
@@ -2603,9 +2602,6 @@ document.addEventListener("click", ev => {
   if (ev.target === $("#dlgCfg")) return $("#dlgCfg").close();
   if (!ev.target.closest("#userMenu")) userMenuAbrir(false);
 });
-document.addEventListener("keydown", ev => { if (ev.key === "Escape" && chat.recProj != null) chatProjetoFechar(); });
-document.addEventListener("click", ev => { if (chat.recProj != null && !ev.target.closest("#recPainel, #recList")) { chat.recProj = null; chatListaPinta(); } });
-window.addEventListener("resize", () => { if (chat.recProj != null) recPainelPinta(); });
 document.addEventListener("keydown", ev => { if (ev.key === "Escape" && !$("#userMenu").hidden) { userMenuAbrir(false); $("#userCard").focus(); } });
 temaAplicar(document.documentElement.dataset.tema);
 function menuAbrir(ab){ document.body.classList.toggle("menu", ab); $("#btnMenu")?.setAttribute("aria-expanded", String(ab)); if (ab) $("#btnFechaMenu")?.focus(); else if (!ab) $("#btnMenu")?.focus({ preventScroll: true }); }
@@ -2615,11 +2611,10 @@ document.addEventListener("click", ev => {
     const a = t.dataset.chat;
     if (a === "nova") chatNova();
     else if (a === "voltar") irHome();
-    else if (a === "abrir") { chat.recProj = null; chatAbrir(t.dataset.id); chatListaPinta(); }
+    else if (a === "abrir") { chatAbrir(t.dataset.id); chatListaPinta(); }
     else if (a === "apagar") chatApagar(t.dataset.id);
     else if (a === "mais") chatMostrarMais();
     else if (a === "projeto") chatProjeto(t.dataset.id);
-    else if (a === "projeto-fechar") chatProjetoFechar();
     else if (a === "projeto-nova") chatNovaNoProjeto(t.dataset.id);
     else if (a === "acao") chatAcao(t.dataset.op, Number(t.dataset.i), Number(t.dataset.k));
     else if (a === "sug") {
@@ -2629,7 +2624,7 @@ document.addEventListener("click", ev => {
     }
   }
   if (ev.target.closest("#btnMenu")) return menuAbrir(true);
-  if (ev.target.closest("#btnFechaMenu, #scrim") || (document.body.classList.contains("menu") && ev.target.closest("#side .nav-i:not(.nav-grp), #side [data-chat]:not([data-chat=projeto])"))) menuAbrir(false);
+  if (ev.target.closest("#btnFechaMenu, #scrim") || (document.body.classList.contains("menu") && ev.target.closest("#side .nav-i:not(.nav-grp), #side [data-chat]"))) menuAbrir(false);
 });
 document.addEventListener("keydown", ev => {
   if (ev.key === "Escape" && document.body.classList.contains("menu")) return menuAbrir(false);
