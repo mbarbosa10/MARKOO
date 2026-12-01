@@ -503,8 +503,24 @@ Responda somente com JSON: {"opcoes":[{"conceito":"...","fundo":{...},"camadas":
     ? ex.map((x, i) => `${i + 1}. Pedido: "${String(x.ideia || "").slice(0, 160)}" | Conceito: ${String(x.conceito || "(sem conceito)").slice(0, 160)} | ${x.baixadoEm ? "BAIXADO (o usuário gostou)" : "salvo"}`).join("\n")
     : "(ainda não há criativos desta empresa: baseie-se só na marca e na base de referências)";
 
+  // Direções de arte das referências: cada opção sorteia uma diferente para as artes não saírem com a mesma fonte e o mesmo estilo.
+  const DIRECOES = [
+    "EDITORIAL DE REVISTA: serifada elegante de alto contraste no título, apoio em sans fina, muito respiro, foto como protagonista, fio fino como grafismo",
+    "TIPOGRAFIA GIGANTE: título em sans condensada CAIXA ALTA ocupando a largura, uma palavra em cor de destaque, foto recortada sobrepondo parte das letras",
+    "RECORTE SOBRE COR CHAPADA: pessoa ou produto recortado com contorno limpo e sombra suave sobre a cor principal da marca, texto em sans geométrica negrito ao lado",
+    "CARTÃO ARREDONDADO: foto cheia e um cartão de cantos arredondados na cor escura da marca com o texto, pílulas pequenas de categoria e chip de CTA com seta",
+    "COLAGEM E GRADE: 2 ou 3 fotos verticais lado a lado com ícones em quadradinhos de cor, título em sans pesada na faixa de cor acima",
+    "MACRO SENSORIAL: close de textura (mão, terra, produto) com profundidade rasa, título em duas linhas (a segunda em cor de destaque), apoio pequeno com ícone e rótulo flutuante do benefício",
+    "MANUSCRITO + SANS: título em sans moderna com uma palavra em letra manuscrita/pincel na cor de destaque, sublinhado ou rabisco à mão como grafismo",
+    "MINIMALISTA DE RESPIRO: muito espaço vazio, título pequeno e centralizado em sans fina, uma frase curta, foto pequena ou detalhe isolado",
+    "FAIXA DIAGONAL: faixa de cor da marca atravessando a imagem na diagonal com o título em caixa alta, energia e movimento",
+    "CÍRCULOS E INTERFACE: círculos finos concêntricos ligando foto e texto, rótulos tipo etiqueta de app, chip de vidro fosco com CTA",
+  ];
+  const sortearDirecoes = (n) => DIRECOES.map((d) => [Math.random(), d]).sort((a, b) => a[0] - b[0]).slice(0, n).map((x) => x[1]);
+
   function promptCriativo(e, comLogo, n, s, exemplos) {
     const vertical = s.formato === "vertical";
+    const direcoes = sortearDirecoes(n);
     return `${window.criativoBase?.texto || ""}
 
 ========== ESTA TAREFA ==========
@@ -515,7 +531,8 @@ ${blocoMarca(e)}
 
 PEDIDO DO USUÁRIO: "${s.ideia.trim()}"
 DATA DE HOJE: ${new Date().toLocaleDateString("pt-BR")}
-FORMATO: ${vertical ? "vertical 2:3; o Instagram recorta para 4:5 e 9:16, então todo o conteúdo importante (assunto, texto, logo) fica na faixa central, com margem de segurança de pelo menos 8% em todas as bordas" : "quadrado 1:1, com margem de segurança de pelo menos 8% em todas as bordas"}
+FORMATO: ${vertical ? "a imagem sai em 2:3 e o post é cortado para 4:5: as faixas de cerca de 9% no topo e na base SOMEM. Por isso o primeiro texto começa só abaixo de 18% da altura (respiro generoso acima do título), logo e CTA ficam acima de 82% da altura, e há margem lateral de pelo menos 8%. Diga isso no prompt em inglês (\"leave the top 18% and bottom 18% free of text and logo; generous breathing room above the headline\")" : "quadrado 1:1: o primeiro texto começa abaixo de 12% da altura (respiro acima do título) e há margem de pelo menos 10% em todas as bordas"}
+DIREÇÃO DE ARTE: ${direcoes.map((d, i) => `opção ${i + 1}: ${d}`).join(" | ")}. Cada opção segue a SUA direção, com tipografia, arranjo e grafismo claramente diferentes das outras; descreva no prompt a tipografia (família, peso, caixa alta ou baixa, tamanho relativo, palavra destacada) e o grafismo.
 LOGO: ${comLogo ? "há uma imagem de referência com o logo da marca; peça para reproduzi-lo fielmente, pequeno, num canto inferior, sem alterar formas nem cores e SEM caixa, quadrado, placa ou fundo atrás dele (o logo aparece direto sobre a imagem, como no arquivo de referência)" : "não há logo; peça para não inventar logotipo nem marca d'água"}
 
 EXEMPLOS DA CASA (criativos anteriores desta empresa; use como gosto do cliente, nunca copie texto nem cena):
