@@ -518,7 +518,33 @@ Responda somente com JSON: {"opcoes":[{"conceito":"...","fundo":{...},"camadas":
   ];
   const sortearDirecoes = (n) => DIRECOES.map((d) => [Math.random(), d]).sort((a, b) => a[0] - b[0]).slice(0, n).map((x) => x[1]);
 
-  function promptCriativo(e, comLogo, n, s, exemplos) {
+  // Skill auxiliar ad-creative: reescreve o pedido como briefing completo e escreve o texto de cada arte (um ângulo por opção).
+  async function copyParaCriativo(e, s, n, sample) {
+    const pedido = `${window.copyBase?.texto || ""}
+
+========== ESTA TAREFA ==========
+Escreva o texto de ${n} arte${n > 1 ? "s" : ""} de anúncio/post de Instagram (formato "Arte do criativo" da seção 4), ${n > 1 ? "cada uma com um ÂNGULO diferente" : "com o ângulo mais forte"}.
+
+MARCA:
+${blocoMarca(e)}
+
+PEDIDO DO USUÁRIO: "${s.ideia.trim()}"
+
+Primeiro reescreva o pedido no modelo da seção 1 (campo "briefing"), preenchendo produto, benefícios, público, tom e objetivo a partir da marca. Se o usuário já escreveu o texto da arte, mantenha exatamente o que ele escreveu na variação 1.
+Responda somente com JSON: {"briefing":"...","variacoes":[{"angulo":"","titulo":"","destaque":"","apoio":"","cta":""}]} com exatamente ${n} variação${n > 1 ? "ões" : ""}.`;
+    try {
+      const r = await sample.json(pedido, { modelTier: "complex" });
+      const variacoes = (Array.isArray(r?.variacoes) ? r.variacoes : []).filter((v) => v?.titulo).slice(0, n);
+      return { briefing: String(r?.briefing || "").slice(0, 1200), variacoes };
+    } catch (err) { console.warn("copy", err); return { briefing: "", variacoes: [] }; }
+  }
+  const blocoCopy = (c) => !c?.variacoes?.length ? "" : `
+BRIEFING (da skill de copy): ${c.briefing || "-"}
+TEXTO DA ARTE JÁ ESCRITO PELA SKILL DE COPY (use EXATAMENTE este texto, entre aspas no prompt, na opção correspondente; destaque a palavra indicada em cor):
+${c.variacoes.map((v, i) => `opção ${i + 1} [ângulo: ${v.angulo || "-"}]: título "${v.titulo}" (destaque: "${v.destaque || ""}") | apoio "${v.apoio || ""}" | CTA "${v.cta || ""}"`).join("\n")}
+`;
+
+  function promptCriativo(e, comLogo, n, s, exemplos, copy) {
     const vertical = s.formato === "vertical";
     const direcoes = sortearDirecoes(n);
     return `${window.criativoBase?.texto || ""}
@@ -530,7 +556,7 @@ MARCA:
 ${blocoMarca(e)}
 
 PEDIDO DO USUÁRIO: "${s.ideia.trim()}"
-DATA DE HOJE: ${new Date().toLocaleDateString("pt-BR")}
+${blocoCopy(copy)}DATA DE HOJE: ${new Date().toLocaleDateString("pt-BR")}
 FORMATO: vertical 4:5 (feed do Instagram, 1080x1350). Respiro generoso: o primeiro texto começa só abaixo de 14% da altura, logo e CTA ficam acima de 86% da altura, e há margem lateral de pelo menos 8%. Diga isso no prompt em inglês ("4:5 portrait composition; leave the top 14% and bottom 14% free of text and logo; generous breathing room above the headline").
 DIREÇÃO DE ARTE: ${direcoes.map((d, i) => `opção ${i + 1}: ${d}`).join(" | ")}. Cada opção segue a SUA direção, com tipografia, arranjo e grafismo claramente diferentes das outras; descreva no prompt a tipografia (família, peso, caixa alta ou baixa, tamanho relativo, palavra destacada) e o grafismo.
 LOGO: ${comLogo ? "há uma imagem de referência com o logo da marca; peça para reproduzi-lo fielmente, pequeno, num canto inferior, sem alterar formas nem cores e SEM caixa, quadrado, placa ou fundo atrás dele (o logo aparece direto sobre a imagem, como no arquivo de referência)" : "não há logo; peça para não inventar logotipo nem marca d'água"}
@@ -576,8 +602,8 @@ Responda somente com JSON: {"ideias":[{"conceito":"...","prompt":"..."}]} com ex
     const referencia = e.logo ? await logoPequeno(e.logo) : null;
     let ideias = [];
     try {
-      const exemplos = await exemplosDaCasa(e.id, s.ideia);
-      const r = await sample.json(promptCriativo(e, !!referencia, n, s, exemplos), { modelTier: "complex" });
+      const [exemplos, copy] = await Promise.all([exemplosDaCasa(e.id, s.ideia), copyParaCriativo(e, s, n, sample)]);
+      const r = await sample.json(promptCriativo(e, !!referencia, n, s, exemplos, copy), { modelTier: "complex" });
       ideias = (Array.isArray(r?.ideias) ? r.ideias : []).filter((x) => x?.prompt).slice(0, n);
     } catch (err) {
       console.warn(err);
