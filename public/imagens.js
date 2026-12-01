@@ -569,8 +569,10 @@ ${c.variacoes.map((v, i) => `opção ${i + 1} [ângulo: ${v.angulo || "-"}]: tí
 
   function promptCriativo(e, comLogo, n, s, exemplos, copy, recentes = [], busca = false) {
     const vertical = s.formato === "vertical";
-    const direcoes = sortearDirecoes(n, recentes.map((d) => d.direcao));
-    const tratamentos = sortear(TRATAMENTOS, n, recentes.map((d) => d.tratamento));
+    // Carrossel: todos os cards seguem a mesma direção e o mesmo tratamento, como uma série.
+    const serie = ehCarrossel(s.ideia);
+    const direcoes = serie ? Array(n).fill(sortearDirecoes(1, recentes.map((d) => d.direcao))[0]) : sortearDirecoes(n, recentes.map((d) => d.direcao));
+    const tratamentos = serie ? Array(n).fill(sortear(TRATAMENTOS, 1, recentes.map((d) => d.tratamento))[0]) : sortear(TRATAMENTOS, n, recentes.map((d) => d.tratamento));
     s._direcoes = direcoes; s._tratamentos = tratamentos;
     return `${window.criativoBase?.texto || ""}
 
@@ -583,7 +585,8 @@ ${blocoMarca(e)}
 PEDIDO DO USUÁRIO: "${s.ideia.trim()}"
 ${blocoCopy(copy)}DATA DE HOJE: ${new Date().toLocaleDateString("pt-BR")}
 FORMATO: vertical 4:5 (feed do Instagram, 1080x1350). Respiro generoso: o primeiro texto começa só abaixo de 14% da altura, logo e CTA ficam acima de 86% da altura, e há margem lateral de pelo menos 8%. Diga isso no prompt em inglês ("4:5 portrait composition; leave the top 14% and bottom 14% free of text and logo; generous breathing room above the headline").
-DIREÇÃO DE ARTE: ${direcoes.map((d, i) => `opção ${i + 1}: ${d}`).join(" | ")}. Cada opção segue a SUA direção, com tipografia, arranjo e grafismo claramente diferentes das outras; descreva no prompt a tipografia (família, peso, caixa alta ou baixa, tamanho relativo, palavra destacada) e o grafismo.
+DIREÇÃO DE ARTE: ${direcoes.map((d, i) => `opção ${i + 1}: ${d}`).join(" | ")}. ${serie ? `CARROSSEL: as ${n} opções são os CARDS de um mesmo carrossel, na ordem do pedido (opção 1 = card 1 / capa). Todos com a mesma direção, o mesmo tratamento, a mesma grade e o mesmo grafismo, para parecerem uma série; muda só o texto e a cena de cada card.` : "Cada opção segue a SUA direção, com arranjo, grafismo e composição claramente diferentes das outras."}
+TIPOGRAFIA FIXA DA MARCA: todo texto de todas as opções usa UMA só família, a do Business Design: ${fonteDe(e)}. Ela substitui qualquer fonte citada na direção de arte (serifada, condensada, manuscrita etc.); da direção use só layout, grafismo e composição. Varie apenas tamanho, peso, caixa e cor. Escreva a fonte no prompt.
 TRATAMENTO DE COR E FUNDO: ${tratamentos.map((d, i) => `opção ${i + 1}: ${d}`).join(" | ")}.
 NÃO REPITA (já usado nos últimos criativos desta empresa): ${recentes.length ? recentes.map((d) => [d.direcao && chave(d.direcao), d.tratamento && chave(d.tratamento)].filter(Boolean).join(" + ")).join("; ") : "nada registrado ainda"}. PROIBIDO em TODAS as opções: qualquer degradê, fade de cor, céu escurecido ou tingido, vinheta ou faixa escura atrás do texto (deixa a arte genérica). A leitura do texto vem do layout: área calma da foto, bloco ou cartão de cor sólida, tela dividida ou fundo claro. Escreva isso no prompt. Cada campanha precisa parecer uma campanha nova.
 ${busca ? "PESQUISA: use a busca na web antes de escrever. Procure 3 referências atuais e reais (campanhas, posts de Instagram, portfólios de agência ou Behance) do segmento e do tema do pedido, e tire delas layout, tipografia e tratamento criativo para cada opção. Não copie marcas nem textos de terceiros. Liste as fontes em \"referencias\" de cada opção.\n" : ""}LOGO: ${comLogo ? "há uma imagem de referência com o logo da marca; peça para reproduzi-lo fielmente, pequeno, num canto inferior, sem alterar formas nem cores e SEM caixa, quadrado, placa ou fundo atrás dele (o logo aparece direto sobre a imagem, como no arquivo de referência)" : "não há logo; peça para não inventar logotipo nem marca d'água"}
@@ -615,7 +618,15 @@ Responda somente com JSON: {"ideias":[{"conceito":"...","prompt":"...","referenc
   // Trava final no pedido ao gerador: o modelo de imagem tende a escurecer o topo com degradê da cor da marca para o texto ler.
   // Mateus (2026-12-01): esse degradê deixa a arte genérica, então ele é proibido em toda imagem.
   const SEM_DEGRADE = "STRICT STYLE RULE: absolutely no gradient overlay, no color fade, no darkened or tinted sky, no vignette and no dark band behind the text. Do not tint the photo with the brand color. Text legibility must come only from the layout: a calm area of the photo itself, a solid flat color block or card, a split layout, or a plain light background.";
-  const comTrava = (p) => `${String(p || "").trim()}\n\n${SEM_DEGRADE}`;
+  // Fonte do Business Design: a mesma em todas as artes e em todos os cards de um carrossel (Mateus, 2026-12-01).
+  const FONTE_IMAGEM = {
+    moderna: "a bold modern geometric sans-serif (Inter / Helvetica Neue style)",
+    classica: "a high-contrast classic serif (Georgia / Didone style)",
+    arredondada: "a friendly rounded sans-serif (Nunito / Trebuchet style)",
+  };
+  const fonteDe = (e) => FONTE_IMAGEM[e?.fonte] || FONTE_IMAGEM.moderna;
+  const comTrava = (p, e) => `${String(p || "").trim()}\n\n${SEM_DEGRADE}${e ? `\nTYPOGRAPHY RULE: every piece of text in the image uses one single font family: ${fonteDe(e)}. Do not mix in other typefaces, script or handwritten fonts; vary only size, weight and color.` : ""}`;
+  const ehCarrossel = (t) => /carross|\bcards?\b|sequ[eê]ncia|slides?\b/i.test(String(t || ""));
 
   const promptFundo = (prompt) => `${String(prompt || "").trim()} ${/no text/i.test(prompt || "") ? "" : "No text, no letters, no numbers, no logos, no watermarks, no UI."}`.trim();
 
@@ -646,7 +657,7 @@ Responda somente com JSON: {"ideias":[{"conceito":"...","prompt":"...","referenc
     if (!usouAgente) ideias = [{ conceito: "", prompt: promptLocal(e, !!referencia, s) }];
     const ref = referencia ? { referencia } : {};
     // Um pedido por conceito, em paralelo, para as opções saírem realmente diferentes.
-    const rs = await Promise.allSettled(ideias.map((x) => imagem.gerar({ prompt: comTrava(x.prompt), formato: s.formato, n: 1, ...ref })));
+    const rs = await Promise.allSettled(ideias.map((x) => imagem.gerar({ prompt: comTrava(x.prompt, e), formato: s.formato, n: 1, ...ref })));
     if (rs.every((r) => r.status === "rejected" || !r.value?.[0])) throw rs.find((r) => r.status === "rejected")?.reason || new Error("Não consegui gerar a imagem.");
     const designs = [];
     for (let i = 0; i < ideias.length; i++) {
@@ -669,7 +680,7 @@ Responda somente com JSON: {"ideias":[{"conceito":"...","prompt":"...","referenc
     const pronta = !d.camadas?.length;
     const e = pronta ? (await empresasChat()).find((x) => x.id === d.empresaId) : null;
     const referencia = pronta && e?.logo ? await logoPequeno(e.logo) : null;
-    const r = await imagem.gerar({ prompt: pronta ? comTrava(d.fundo.prompt) : promptFundo(d.fundo.prompt), formato: d.formato === "quadrado" ? "quadrado" : "vertical", n: 1, ...(referencia ? { referencia } : {}) });
+    const r = await imagem.gerar({ prompt: pronta ? comTrava(d.fundo.prompt, e) : promptFundo(d.fundo.prompt), formato: d.formato === "quadrado" ? "quadrado" : "vertical", n: 1, ...(referencia ? { referencia } : {}) });
     if (!r[0]) throw new Error("Não consegui gerar o fundo.");
     return r[0];
   }
