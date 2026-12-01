@@ -79,18 +79,18 @@ Por tipo, existem 2 variações de arranjo. Alterne conforme quantos posts desse
 - Verde-floresta profundo + um verde-limão de destaque; branco para o título. O destaque pinta **só a palavra-chave** do título ("ao *satélite*", "*lucros*", "*responsabilidade*", "*consciência*").
 - Sistema repetido em todos os posts: logo pequeno no topo/rodapé esquerdo, tagline mínima no canto oposto ("Conectamos dados e natureza"), grafismo de arcos que lembra o logo.
 - Alterna **foto aérea/paisagem** (escala, dados) e **retrato humano** (confiança). Rostos reais, maduros, luz de golden hour, sem cara de banco de imagens.
-- Hierarquia: título grande, apoio fino em 2 linhas, pílulas pequenas de categoria ("Análises Inteligentes", "Dica do Produtor"), seta de ação num círculo.
+- Hierarquia: título grande, apoio fino em 2 linhas, pílulas pequenas de categoria ("Análises Inteligentes", "Dica do Produtor"), seta de ação.
 - Cartão arredondado verde-escuro sobre a foto para o texto ler sem escurecer a imagem toda.
 ### agro-02 mão-na-terra (post único, vertical)
 - **Macro de mão na terra**, luz lateral quente, profundidade de campo rasa: emoção e tato antes de qualquer explicação.
 - Texto no terço inferior: título em duas linhas, 1ª branca e 2ª em verde-limão ("Produzir com / *inteligência.*"), apoio pequeno com ícone, chip "Conte conosco ↙" em vidro fosco (glassmorphism).
-- Rótulo flutuante verde-água com o benefício ("Mais eficiência em cada safra") e círculos finos concêntricos como grafismo, ligando foto e texto.
+- Rótulo flutuante verde-água com o benefício ("Mais eficiência em cada safra").
 - Área calma para o texto está no desfoque da terra; nada de texto sobre a mão.
 ### agro-03 grade-verde-limão (conteúdo educativo/institucional, 4 posts)
 - Fundo **verde-limão chapado** alternando com foto de pessoa ou paisagem; título em verde-escuro sobre o limão, branco sobre foto.
 - Padrões: (1) retrato de animal/pessoa em close com texto no canto inferior; (2) colagem de 3 fotos verticais com ícones em quadradinhos limão sob título longo; (3) retrato emocional (olhos fechados, "paz merecida") com cartão escuro arredondado; (4) paisagem de pôr do sol com pessoa de costas e título centralizado no topo.
 - Títulos **emocionais e curtos**, no tom de frase de campo ("Cuidar do gado é cuidar do futuro", "Depois da colheita, vem a paz merecida"), com a palavra-chave destacada em cor.
-- Sempre: chip de CTA ("Fale conosco ↙"), rótulos pequenos com o benefício, grafismo de círculos finos.
+- Sempre: chip de CTA ("Fale conosco ↙"), rótulos pequenos com o benefício.
 ### agro-04 recorte-humano (referência de foto; banco de imagens com marca d'água, usar só como estilo, nunca a imagem)
 - Pessoa **recortada** (fundo removido) para colocar sobre cor chapada da marca ou paisagem desfocada: o recorte dá profundidade e deixa o texto respirar ao lado.
 - Enquadramento **cortado de propósito**: rosto fora do quadro ou parcial, foco no gesto (mão tocando a planta), corpo em movimento. Parece flagrante, não pose.
@@ -103,7 +103,7 @@ Por tipo, existem 2 variações de arranjo. Alterne conforme quantos posts desse
 3. **Alternar três tipos de imagem:** macro/detalhe, retrato humano real, paisagem ampla. Nunca três do mesmo tipo seguidos.
 4. **Cartão ou faixa de cor** atrás do texto quando a foto é movimentada; **área desfocada** quando a foto é limpa.
 5. **Emoção antes de explicação:** olhar, gesto, mão; o texto fecha a ideia em até 8 palavras.
-6. **Microelementos de interface** (pílula, chip com seta, ícone em quadrado, círculos finos) dão acabamento de agência e guiam o olhar até o CTA.
+6. **Microelementos de interface** (pílula, chip com seta, ícone em quadrado) dão acabamento de agência e guiam o olhar até o CTA.
 8. **Humano antes de perfeito:** flagrante, enquadramento cortado, textura real e grão de filme valem mais que nitidez e simetria; o estilo recorte sobre cor da marca é uma alternativa forte.
 7. **Paleta de 2 cores + neutros:** verde-escuro + limão (ou verde + dourado de golden hour). Contraste do texto sempre alto.
 

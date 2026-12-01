@@ -514,7 +514,6 @@ Responda somente com JSON: {"opcoes":[{"conceito":"...","fundo":{...},"camadas":
     "MANUSCRITO + SANS: título em sans moderna com uma palavra em letra manuscrita/pincel na cor de destaque, sublinhado ou rabisco à mão como grafismo",
     "MINIMALISTA DE RESPIRO: muito espaço vazio, título pequeno e centralizado em sans fina, uma frase curta, foto pequena ou detalhe isolado",
     "FAIXA DIAGONAL: faixa de cor da marca atravessando a imagem na diagonal com o título em caixa alta, energia e movimento",
-    "CÍRCULOS E INTERFACE: círculos finos concêntricos ligando foto e texto, rótulos tipo etiqueta de app, chip de vidro fosco com CTA",
   ];
   // Tratamentos de cor e fundo: também variam por opção, para a campanha não repetir o mesmo degradê da marca em todo post.
   const TRATAMENTOS = [

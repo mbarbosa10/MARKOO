@@ -23,6 +23,11 @@
     classica: { exige: SERIFADA, proibe: [SEM_SERIFA, MANUSCRITA, CONDENSADA, /\brounded (?:sans|font|typeface)/i] },
     arredondada: { exige: /rounded/i, proibe: [SERIFADA, MANUSCRITA, CONDENSADA] },
   };
+  // Grafismo puramente decorativo vira ruído (anéis, linhas, formas soltas) no gerador de imagem.
+  const GRAFISMO = /concentric|\brings?\b|\borbits?\b|thin (?:circle|circular|line)s?|circles? (?:graphic|motif|ornament|overlay|outline)|círculos?|decorative (?:lines?|shapes?|circles?)|abstract (?:lines?|shapes?)|geometric (?:lines|shapes) overlay/i;
+  // Chip, pílula, etiqueta, botão ou vidro fosco só existem com o texto exato dentro; sem ele o gerador desenha uma caixa vazia.
+  const MICRO_UI = /\b(chips?|pills?|tags?|labels?|badges?|stickers?|bubbles?|buttons?|frosted|glass(?:morphism)?|translucent (?:card|panel|box))\b|pílula|etiqueta|rótulo|vidro fosco/i;
+  const vazios = (p) => afirmadas(p, MICRO_UI).filter((f) => !/["“”«»]/.test(f));
   const LOGO_EM_CAIXA = /logo[^.;]{0,60}\b(box|boxed|badge|square|plate|container|patch|frame|tile)\b|\b(box|badge|plate|square|tile)\b[^.;]{0,40}\blogo/i;
   const palavras = (p) => String(p || "").toLowerCase().match(/[a-zà-ú0-9]+/g) || [];
   const parecidos = (a, b) => {
@@ -75,6 +80,16 @@
         const s = tirarFrases(p, LOGO_EM_CAIXA);
         return /\blogo\b/i.test(s) ? s : `${s}\n\nReproduce the reference logo faithfully, small, in a bottom corner, directly on the image with no box or plate behind it.`;
       },
+    },
+    {
+      id: "sem-grafismo-solto", origem: "2026-12-01: círculos pretos concêntricos aleatórios na foto",
+      verificar: (p) => afirmadas(p, GRAFISMO).map((f) => `grafismo decorativo sem função: "${f.slice(0, 90)}"`),
+      consertar: (p) => tirarFrases(p, GRAFISMO),
+    },
+    {
+      id: "elemento-com-texto", origem: "2026-12-01: card esbranquiçado de vidro sem texto nenhum na arte",
+      verificar: (p) => vazios(p).map((f) => `elemento de interface sem o texto exato entre aspas: "${f.slice(0, 90)}"`),
+      consertar: (p) => { const ruins = new Set(vazios(p)); return tirarFrases(p, { test: (f) => ruins.has(f) }); },
     },
     {
       id: "texto-da-copy", origem: "2026-12-01: texto da arte não seguia a skill de copy",

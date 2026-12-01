@@ -53,3 +53,15 @@ test("diferente-do-historico: conceito ou prompt repetido de criativo recente", 
   assert.ok(lint.verificar([{ conceito: "Produtor no campo ao pôr do sol mostrando o celular", prompt: "x" }], c).some((e) => e.regra === "diferente-do-historico"));
   assert.ok(!lint.verificar([{ conceito: "Mapa de talhões desenhado à mão", prompt: "Top-down illustration of field plots" }], c).some((e) => e.regra === "diferente-do-historico"));
 });
+test("sem-grafismo-solto: círculos concêntricos decorativos", () => {
+  const p = bom + " Thin black concentric circles overlap the hand and notebook as a graphic motif.";
+  assert.ok(regras(p).includes("sem-grafismo-solto"));
+  assert.deepStrictEqual(regras(lint.consertar([{ prompt: p }], ctx)[0].prompt), []);
+  assert.ok(!regras(bom + " No circles or rings.").includes("sem-grafismo-solto"));
+});
+test("elemento-com-texto: chip de vidro fosco sem texto", () => {
+  const p = bom + " A frosted glass chip floats at the top right.";
+  assert.ok(regras(p).includes("elemento-com-texto"));
+  assert.deepStrictEqual(regras(lint.consertar([{ prompt: p }], ctx)[0].prompt), []);
+  assert.ok(!regras(bom + ' A frosted glass chip reads "Fale conosco".').includes("elemento-com-texto"));
+});
