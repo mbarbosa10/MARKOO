@@ -15,6 +15,7 @@
   --f-body:"Inter", "Segoe UI", system-ui, sans-serif;
   --f-mono:"IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   --r:12px; --r-sm:8px;
+  --thumb-w:160px; /* largura das miniaturas de criativo na conversa */
   --rec-max-h:min(360px,45dvh); /* altura máxima da lista de projetos no menu */
   color-scheme:light;
   /* Espaçamento (base 4px) */
@@ -566,3 +567,14 @@ body.mark-on .chat-saud{margin-bottom:100px}
 .chat-sug .b{justify-content:flex-start;gap:var(--sp-3);text-align:left;border-radius:var(--r-lg);font-weight:500;font-size:var(--fs-14);padding:var(--sp-3) var(--sp-4)}
 .chat-sug .b svg{color:var(--brand)}
 @media (max-width:560px){.chat-sug{grid-template-columns:minmax(0,1fr)}}
+
+/* Miniaturas dos criativos dentro da conversa */
+.chat-thumbs{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.chat-thumb{all:unset;box-sizing:border-box;cursor:pointer;display:block;width:var(--thumb-w);max-width:calc((100% - 16px)/3);aspect-ratio:4/5;border-radius:var(--r);overflow:hidden;border:1px solid var(--line);background:var(--soft)}
+.chat-thumb img{display:block;width:100%;height:100%;object-fit:cover}
+button.chat-thumb:hover{box-shadow:var(--sh-md);border-color:var(--brand)}
+button.chat-thumb:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.chat-thumb-vazio{display:block;width:100%;height:100%;background:var(--soft);animation:thumbPulsa 1.4s ease-in-out infinite}
+span.chat-thumb.chat-thumb-vazio{width:var(--thumb-w)}
+@keyframes thumbPulsa{50%{opacity:.5}}
+@media (prefers-reduced-motion:reduce){.chat-thumb-vazio{animation:none}}

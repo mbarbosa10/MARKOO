@@ -2340,10 +2340,20 @@ function chatCartao(m, i){
   // Criativos geram sozinhos logo após o pedido (Mateus, 2026-12-01): sem cartão nem botão, só o andamento e o resultado em uma linha.
   const qtd = Math.min(3, Math.max(1, Math.round(Number(a.qtd)) || 2)), n = (m.designs || []).length;
   const linha = (t, extra = "") => `<div class="mt-3 flex flex-wrap items-center gap-2 text-sm text-text-muted">${t}${extra}</div>`;
-  if (a.estado === "gerando") return linha(`<span class="loader" role="status" aria-label="Gerando os criativos"><span></span><span></span><span></span></span><span>Gerando ${qtd === 1 ? "o criativo" : qtd + " criativos"}${a.empresa ? ` de ${esc(a.empresa)}` : ""}… leva até um minuto.</span>`);
+  if (a.estado === "gerando") return linha(`<span class="loader" role="status" aria-label="Gerando os criativos"><span></span><span></span><span></span></span><span>Gerando ${qtd === 1 ? "o criativo" : qtd + " criativos"}${a.empresa ? ` de ${esc(a.empresa)}` : ""}… leva até um minuto.</span>`) + `<div class="chat-thumbs" aria-hidden="true">${Array.from({ length: qtd }, () => `<span class="chat-thumb chat-thumb-vazio"></span>`).join("")}</div>`;
   if (a.erro && !n) return linha(`<span role="alert">${esc(a.erro)}</span>`, bt("criativos-gerar", "Tentar de novo", "", "b sm"));
-  if (n) return linha(`<span>${n === 1 ? "1 criativo pronto" : n + " criativos prontos"} no painel ao lado.</span>${a.erro ? `<span role="alert">${esc(a.erro)}</span>` : ""}`);
+  const miniaturas = chatMiniaturas(m, i);
+  if (n || miniaturas) return linha(`<span>${(n || a.imgs?.length) === 1 ? "1 criativo pronto" : (n || a.imgs?.length) + " criativos prontos"}. Clique para abrir no editor.</span>${a.erro ? `<span role="alert">${esc(a.erro)}</span>` : ""}`) + miniaturas;
   return "";
+}
+// As artes ficam na própria conversa, como no ChatGPT/Claude (Mateus, 2026-12-02): na hora, pela imagem gerada;
+// depois de recarregar, pelos ids salvos na ação (a.imgs) e as URLs da galeria da conversa.
+function chatMiniaturas(m, i){
+  const a = m.acao, ds = m.designs || [], gal = chatGalItens(chat.atual);
+  const itens = ds.length ? ds.map(d => ({ id: d.salvoId || d.id, src: d.camadas?.length ? null : d.fundo?.src, conceito: d.conceito }))
+    : (a.imgs || []).map(id => { const g = gal.find(x => x.id === id); return { id, src: g?.url || null, conceito: g?.conceito || "" }; });
+  if (!itens.length) return "";
+  return `<div class="chat-thumbs">${itens.map(x => `<button type="button" class="chat-thumb" data-chat="acao" data-op="ver" data-i="${i}" data-id="${esc(x.id)}" title="${esc(x.conceito || "Abrir no editor")}">${x.src ? `<img src="${esc(x.src)}" alt="${esc(x.conceito || "Criativo")}" loading="lazy">` : `<span class="chat-thumb-vazio" aria-hidden="true"></span>`}</button>`).join("")}</div>`;
 }
 const chatInterno = (m, i, ult, busy) => m.content ? chatMd(chatTira(m.content)) + chatCartao(m, i) : (busy && ult ? `<div class="loader" aria-label="O agente está respondendo" role="status"><span></span><span></span><span></span></div>` : "");
 const chatMsgHtml = (m, i, ult, busy) => m.role === "user"
@@ -2519,6 +2529,11 @@ async function chatAcao(op, i, k){
   if (op === "painel-abrir") { chat.aba = chatGalItens(c).length ? "imagens" : "editor"; return chatPainelDefinir(true); }
   if (op === "painel-alternar") { if (!chat.painel) chat.aba = chatGalItens(c).length ? "imagens" : "editor"; return chatPainelDefinir(!chat.painel); }
   if (op === "aba-editor" || op === "aba-imagens") { chat.aba = op === "aba-imagens" ? "imagens" : "editor"; return chatPintaPainel(); }
+  if (op === "ver") {
+    let d = chatEditavel(c).find(x => x.salvoId === k || x.id === k);
+    if (!d) { const it = chatGalItens(c).find(x => x.id === k); if (!it) return; try { d = await window.imagensIA.reabrir(it); (c.reabertos ||= []).push(d); } catch (e) { console.warn(e); return; } }
+    chat.edEstado = chat.edEstado || {}; chat.edEstado.sel = d.id; chat.edEstado.camada = "fundo"; chat.aba = "editor"; return chatPainelDefinir(true);
+  }
   if (op === "gal-editar") {
     const it = chatGalItens(c)[k]; if (!it) return;
     let d = chatEditavel(c).find(x => x.salvoId === it.id);
@@ -2559,7 +2574,7 @@ async function chatAcao(op, i, k){
     a.estado = "gerando"; a.erro = null; chatPintaMsg(i); window.markPet?.reage("pensa");
     try {
       const r = await window.imagensIA.gerarParaChat({ ...a, empresaId: c.empresaId || null });
-      m.designs = r.designs; r.designs.forEach(d => { d.conversaId = c.id || null; }); chatSalvarImagens(c, r.designs); if (chat.hist) delete chat.hist[r.empresaId]; a.empresaId = r.empresaId; a.empresa = r.empresa; a.estado = "pronto"; chat.painel = c.painelPref !== "fechado"; a.formatoReal = r.formato; a.erro = r.aviso || r.designs.map(d => d.aviso).find(Boolean) || null;
+      m.designs = r.designs; r.designs.forEach(d => { d.conversaId = c.id || null; }); chatSalvarImagens(c, r.designs).then(() => { a.imgs = r.designs.map(d => d.salvoId).filter(Boolean); chatSalvar(c); }); if (chat.hist) delete chat.hist[r.empresaId]; a.empresaId = r.empresaId; a.empresa = r.empresa; a.estado = "pronto"; chat.painel = c.painelPref !== "fechado"; a.formatoReal = r.formato; a.erro = r.aviso || r.designs.map(d => d.aviso).find(Boolean) || null;
       chat.edEstado = chat.edEstado || {}; chat.edEstado.sel = r.designs[0]?.id; chat.edEstado.camada = "fundo"; chat.aba = "editor";
       window.markPet?.reage("ok");
     } catch (e) { console.warn(e); a.estado = "proposta"; a.erro = e?.message || "Não consegui gerar as imagens."; window.markPet?.reage("erro"); }
@@ -2617,7 +2632,7 @@ document.addEventListener("click", ev => {
     else if (a === "mais") chatMostrarMais();
     else if (a === "projeto") chatProjeto(t.dataset.id);
     else if (a === "projeto-nova") chatNovaNoProjeto(t.dataset.id);
-    else if (a === "acao") chatAcao(t.dataset.op, Number(t.dataset.i), Number(t.dataset.k));
+    else if (a === "acao") chatAcao(t.dataset.op, Number(t.dataset.i), t.dataset.id ?? Number(t.dataset.k));
     else if (a === "sug") {
       const x = CHAT_SUG[Number(t.dataset.i)];
       if (x?.ir) { novoPlano(false); ini.home = false; render(); if (mcp && !ini.contas && !ini.carregando) iniCarregarContas(); }
