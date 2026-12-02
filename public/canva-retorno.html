@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Conectando o Canva…</title></head>
+<body style="font-family:system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0">
+<p id="t">Conectando o seu Canva…</p>
+<script>
+// Volta do login do Canva: devolve o código para a MARKOO, que troca pelo token no servidor.
+(function () {
+  const q = new URLSearchParams(location.search);
+  let volta = "/";
+  try { volta = JSON.parse(sessionStorage.getItem("markoo.canva") || "{}").volta || "/"; } catch (e) {}
+  const u = new URL(volta, location.origin);
+  if (u.origin !== location.origin) u.href = location.origin + "/";
+  if (q.get("error")) u.searchParams.set("canva_erro", q.get("error_description") || q.get("error"));
+  else { u.searchParams.set("canva_code", q.get("code") || ""); u.searchParams.set("canva_state", q.get("state") || ""); }
+  location.replace(u.href);
+})();
+</script></body></html>

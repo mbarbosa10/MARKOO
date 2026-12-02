@@ -196,7 +196,7 @@
       <div class="ed-stage"><svg data-ed-svg role="img" aria-label="Prévia do criativo"></svg></div><p class="ed-cap" data-ed-cap></p>
       <div class="ed-bar" data-ed-bar></div><div class="ed-camadas" data-ed-camadas role="group" aria-label="Camadas"></div>
       <div class="ed-props" data-ed-props></div>
-      <div class="ed-ft"><button class="b primary" type="button" data-ed="baixar">Baixar PNG</button><button class="b" type="button" data-ed="salvar">Salvar na empresa</button><span class="ed-msg" data-ed-msg role="status"></span></div></div>`;
+      <div class="ed-ft"><button class="b primary" type="button" data-ed="baixar">Baixar PNG</button><button class="b" type="button" data-ed="salvar">Salvar na empresa</button>${opts.canva ? `<button class="b" type="button" data-ed="canva">Abrir no Canva</button>` : ""}<span class="ed-msg" data-ed-msg role="status"></span></div></div>`;
     const svg = q("[data-ed-svg]");
 
     // ----- histórico -----
@@ -307,6 +307,14 @@
       if (a === "baixar") {
         try { diz("Preparando o arquivo…"); const b = await exportar(d, "image/png"); await opts.baixar?.(b, `${(d.conceito || "criativo").toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 40) || "criativo"}.png`, d); diz("Pronto."); }
         catch (e) { diz(e?.message || "Não consegui baixar."); }
+        return;
+      }
+      if (a === "canva") {
+        if (!opts.canva) return;
+        // A aba abre já no clique (senão o navegador bloqueia) e recebe o link do Canva quando ele chega.
+        const aba = window.open("about:blank", "_blank");
+        try { diz("Enviando para o seu Canva…"); const b = await exportar(d, "image/jpeg", 0.92); const r = await opts.canva(d, b); if (aba) aba.location.href = r.editUrl; else window.open(r.editUrl, "_blank"); diz("Aberto no Canva."); }
+        catch (e) { aba?.close(); diz(e?.message || "Não consegui enviar para o Canva."); }
         return;
       }
       if (a === "salvar") {

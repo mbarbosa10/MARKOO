@@ -76,3 +76,18 @@ on conflict (id) do nothing;
 create policy "imagens: membro le" on storage.objects for select to authenticated using (bucket_id = 'imagens' and public.eh_membro());
 create policy "imagens: membro envia" on storage.objects for insert to authenticated with check (bucket_id = 'imagens' and public.eh_membro());
 create policy "imagens: membro apaga" on storage.objects for delete to authenticated using (bucket_id = 'imagens' and public.eh_membro());
+
+-- Canva de cada usuário (2026-12-02): tokens do login do Canva. Só o próprio usuário vê e altera a linha dele.
+create table if not exists public.canva_contas (
+  user_id       uuid primary key references auth.users(id) on delete cascade default auth.uid(),
+  access_token  text not null,
+  refresh_token text not null,
+  expira_em     timestamptz not null,
+  escopo        text,
+  atualizado_em timestamptz not null default now()
+);
+alter table public.canva_contas enable row level security;
+create policy "canva: dono le" on public.canva_contas for select to authenticated using (user_id = auth.uid());
+create policy "canva: dono cria" on public.canva_contas for insert to authenticated with check (user_id = auth.uid());
+create policy "canva: dono altera" on public.canva_contas for update to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
+create policy "canva: dono apaga" on public.canva_contas for delete to authenticated using (user_id = auth.uid());

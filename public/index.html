@@ -51,6 +51,7 @@
       <div class="flex gap-1 px-2 pb-2 pt-1" role="group" aria-labelledby="umTemaLbl"><button class="flex-1 cursor-pointer appearance-none rounded-md border border-solid border-border bg-transparent px-1 py-2 text-center font-sans text-xs text-text aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-ink" type="button" data-tema-op="claro">Claro</button><button class="flex-1 cursor-pointer appearance-none rounded-md border border-solid border-border bg-transparent px-1 py-2 text-center font-sans text-xs text-text aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-ink" type="button" data-tema-op="escuro">Escuro</button><button class="flex-1 cursor-pointer appearance-none rounded-md border border-solid border-border bg-transparent px-1 py-2 text-center font-sans text-xs text-text aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-ink" type="button" data-tema-op="sistema">Sistema</button></div>
       <div class="my-1 h-px bg-border"></div>
       <button class="block cursor-pointer appearance-none rounded-md border-0 bg-transparent px-3 py-2 text-left font-sans text-sm text-text hover:bg-surface-hover focus-visible:bg-surface-hover [&[hidden]]:hidden" type="button" role="menuitem" data-um="memoria">Memória do Mark</button>
+      <button class="block cursor-pointer appearance-none rounded-md border-0 bg-transparent px-3 py-2 text-left font-sans text-sm text-text hover:bg-surface-hover focus-visible:bg-surface-hover [&[hidden]]:hidden" type="button" role="menuitem" data-um="canva" hidden>Conectar Canva</button>
       <button class="block cursor-pointer appearance-none rounded-md border-0 bg-transparent px-3 py-2 text-left font-sans text-sm text-text hover:bg-surface-hover focus-visible:bg-surface-hover [&[hidden]]:hidden" type="button" role="menuitem" data-um="config">Configurações</button>
       <button class="block cursor-pointer appearance-none rounded-md border-0 bg-transparent px-3 py-2 text-left font-sans text-sm text-text hover:bg-surface-hover focus-visible:bg-surface-hover [&[hidden]]:hidden" type="button" role="menuitem" data-um="equipe" hidden>Equipe</button>
       <button class="block cursor-pointer appearance-none rounded-md border-0 bg-transparent px-3 py-2 text-left font-sans text-sm text-error hover:bg-surface-hover focus-visible:bg-surface-hover [&[hidden]]:hidden" type="button" role="menuitem" data-um="sair">Sair</button>
@@ -2495,8 +2496,37 @@ function chatGaleriaHtml(c){
 }
 // Abrir ou fechar pelo botão vira a preferência da conversa: o painel abre sozinho nas gerações novas até alguém fechá-lo.
 function chatPainelDefinir(ab){ const c = chat.atual; chat.painel = ab; c.painelPref = ab ? "aberto" : "fechado"; if (c.id) chatSalvar(c); render(); }
+// Canva de cada usuário: conectar pelo menu do usuário; "Abrir no Canva" no editor manda a arte para o Canva dele.
+const canvaU = { cap: null, conectado: false, configurado: false };
+async function canvaIniciar(){
+  try { canvaU.cap = await window.claude.use("canva"); } catch { return; }
+  const q = new URLSearchParams(location.search), code = q.get("canva_code"), estado = q.get("canva_state") || "", erro = q.get("canva_erro");
+  if (code || erro) {
+    ["canva_code", "canva_state", "canva_erro"].forEach(k => q.delete(k));
+    history.replaceState(null, "", location.pathname + (q.toString() ? "?" + q : "") + location.hash);
+    if (erro) window.markPet?.fala("O Canva não conectou: " + erro, 6000);
+    else { try { await canvaU.cap.concluir(code, estado); window.markPet?.fala("Canva conectado. Agora dá para abrir as artes nele.", 5000); } catch (e) { window.markPet?.fala(e?.message || "Não consegui conectar o Canva.", 6000); } }
+  }
+  await canvaStatus();
+}
+async function canvaStatus(){
+  try { Object.assign(canvaU, await canvaU.cap.status()); } catch { canvaU.configurado = false; }
+  const b = document.querySelector('[data-um="canva"]'); if (!b) return;
+  b.hidden = !canvaU.cap; b.textContent = canvaU.conectado ? "Canva conectado · Desconectar" : "Conectar Canva";
+}
+async function canvaMenu(){
+  if (!canvaU.cap) return;
+  if (canvaU.conectado) { if (!confirm("Desconectar o seu Canva da MARKOO?")) return; try { await canvaU.cap.desconectar(); } catch (e) { console.warn(e); } return canvaStatus(); }
+  try { await canvaU.cap.conectar(); } catch (e) { window.markPet?.fala(e?.message || "Não consegui abrir o login do Canva.", 6000); }
+}
+async function canvaEnviar(d, blob){
+  if (!canvaU.cap) throw new Error("O Canva não está disponível aqui.");
+  if (!canvaU.conectado) { await canvaStatus(); if (!canvaU.conectado) throw new Error("Conecte o seu Canva no menu do usuário (Conectar Canva) e tente de novo."); }
+  return canvaU.cap.enviar(blob, (d.conceito || "Criativo MARKOO").slice(0, 50), d.w, d.h);
+}
 function chatEditorOpcoes(){
   return {
+    canva: (d, blob) => canvaEnviar(d, blob),
     fechar: () => { chatPainelDefinir(false); },
     baixar: async (blob, nome, d) => { if (!downloads) throw new Error("Esta visualização não permite baixar arquivos."); await downloads.save({ filename: nome, data: blob }); window.imagensIA?.marcarBaixada(d?.empresaId, d?.salvoId); },
     novoFundo: d => window.imagensIA.novoFundo(d),
@@ -2610,6 +2640,7 @@ document.addEventListener("click", ev => {
     userMenuAbrir(false);
     if (u.dataset.um === "config") { temaAplicar(document.documentElement.dataset.tema); $("#dlgCfg").showModal(); }
     else if (u.dataset.um === "memoria") window.memoriaMark?.abrir();
+    else if (u.dataset.um === "canva") canvaMenu();
     else if (u.dataset.um === "equipe") user?.equipe?.();
     else if (u.dataset.um === "sair") user?.signOut?.();
     return;
@@ -3044,7 +3075,7 @@ async function critCarregar(empresaId){
 function critEditorAbrir(d){
   const dlg = $("#dlgEd"), host = $("#dlgEdHost"); host.innerHTML = ""; dlg.showModal();
   const op = chatEditorOpcoes();
-  const ed = window.markEditor.criar(host, { ...op, fechar: () => { dlg.close(); host.innerHTML = ""; critCarregar(soc.crit.empresaId); }, salvar: async (dd, blob) => { dd.salvoId = await window.imagensIA.salvarDoChat({ empresaId: dd.empresaId, blob, design: dd, ideia: dd.ideia, conceito: dd.conceito, formato: dd.formato, conversaId: dd.conversaId || null, criadoPor: me, criadoPorNome: await meuNome(), id: dd.salvoId }); } }, {});
+  const ed = window.markEditor.criar(host, { ...op, canva: (dd, blob) => canvaEnviar(dd, blob), fechar: () => { dlg.close(); host.innerHTML = ""; critCarregar(soc.crit.empresaId); }, salvar: async (dd, blob) => { dd.salvoId = await window.imagensIA.salvarDoChat({ empresaId: dd.empresaId, blob, design: dd, ideia: dd.ideia, conceito: dd.conceito, formato: dd.formato, conversaId: dd.conversaId || null, criadoPor: me, criadoPorNome: await meuNome(), id: dd.salvoId }); } }, {});
   ed.definir([d]);
 }
 function viewKits(){
@@ -3392,7 +3423,7 @@ novoPlano(false);
   gestOuvir();
   socOuvir();
   if (state.etapa === "inicio" && !state.atual) state.etapa = "home";
-  chatOuvir(); chatListaPinta();
+  chatOuvir(); chatListaPinta(); canvaIniciar();
   if (user?.profiles && me) user.profiles([me]).then(ps => { userCardPinta(ps?.[me]?.name); const n = String(ps?.[me]?.name || "").trim().split(/\s+/)[0]; if (n) { chat.nome = n; if (state.etapa === "home" && !chat.atual.msgs.length) render(); try { if (!sessionStorage.getItem("markoo.oi")) { sessionStorage.setItem("markoo.oi", "1"); setTimeout(() => window.markPet?.oi(`Oi, ${n}! Eu sou o Mark.`), 900); } } catch {} } }).catch(() => {});
   render();
   if (mcp && !ini.contas) iniCarregarContas();

@@ -611,9 +611,47 @@ const storage = {
   },
 };
 
+/* ---------------- Canva de cada usuário ---------------- */
+// Login do Canva com PKCE: o verificador fica no sessionStorage até a volta em /canva-retorno.html.
+const b64url = (b: ArrayBuffer | Uint8Array) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+async function canvaApi(corpo: Record<string, unknown>) {
+  await pronto;
+  const r = await fetch("/api/canva", { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${await token()}` }, body: JSON.stringify(corpo) });
+  const j = (await r.json().catch(() => ({}))) as Record<string, any>;
+  if (!r.ok) throw new Error(j.error || "O Canva não respondeu.");
+  return j;
+}
+const canvaCap = {
+  status: () => canvaApi({ acao: "status" }) as Promise<{ conectado: boolean; configurado: boolean }>,
+  async conectar(): Promise<void> {
+    const cfg = (await (await fetch("/api/canva")).json()) as { clientId: string; escopos: string };
+    if (!cfg.clientId) throw new Error("O Canva ainda não foi configurado na MARKOO (falta o CANVA_CLIENT_ID na Vercel).");
+    const verifier = b64url(crypto.getRandomValues(new Uint8Array(48)));
+    const estado = b64url(crypto.getRandomValues(new Uint8Array(16)));
+    const desafio = b64url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)));
+    const redirectUri = `${location.origin}/canva-retorno.html`;
+    sessionStorage.setItem("markoo.canva", JSON.stringify({ verifier, estado, redirectUri, volta: location.href }));
+    const q = new URLSearchParams({ response_type: "code", client_id: cfg.clientId, scope: cfg.escopos, code_challenge: desafio, code_challenge_method: "S256", state: estado, redirect_uri: redirectUri });
+    location.href = `https://www.canva.com/api/oauth/authorize?${q}`;
+  },
+  // Chamado pela página quando volta do Canva com ?canva_code=...&canva_state=...
+  async concluir(code: string, estado: string): Promise<boolean> {
+    const s = JSON.parse(sessionStorage.getItem("markoo.canva") || "null");
+    sessionStorage.removeItem("markoo.canva");
+    if (!s || s.estado !== estado) throw new Error("O login do Canva não confere. Tente conectar de novo.");
+    await canvaApi({ acao: "trocar", code, verifier: s.verifier, redirectUri: s.redirectUri });
+    return true;
+  },
+  desconectar: () => canvaApi({ acao: "desconectar" }),
+  async enviar(blob: Blob, titulo: string, largura: number, altura: number): Promise<{ designId: string; editUrl: string }> {
+    const imagem = await new Promise<string>((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = no; r.readAsDataURL(blob); });
+    return canvaApi({ acao: "enviar", imagem, titulo, largura, altura }) as Promise<{ designId: string; editUrl: string }>;
+  },
+};
+
 /* ---------------- window.claude ---------------- */
 
-const capacidades: Record<string, unknown> = { db, sample, user, downloads, imagem, storage };
+const capacidades: Record<string, unknown> = { db, sample, user, downloads, imagem, storage, canva: canvaCap };
 
 (window as unknown as { claude: unknown }).claude = {
   async use(nome: string) {
