@@ -66,6 +66,7 @@ Por tipo, existem 2 variações de arranjo. Alterne conforme quantos posts desse
 ## Base de referências por segmento (comece por aqui e enriqueça)
 - **Saúde e odontologia:** luz suave, tons claros, pessoas reais, acolhimento. Evitar "antes/depois" explícito de procedimento. Texto: cuidado, confiança, rotina.
 - **Agro e tecnologia rural:** luz de fim de tarde, terra, mãos e celular em campo, boné e roupa de trabalho reais. Texto direto, sem jargão.
+- **Mercado, quitanda e varejo alimentar:** gente real fazendo compra (cesta, carrinho, mão escolhendo fruta), produto fresco em primeiro plano, oferta com preço gigante. Texto falado, divertido e de bairro.
 - **Alimentação:** close de textura, vapor, luz lateral quente, mesa em uso. Texto curto e apetitoso, CTA de pedido.
 - **Moda e beleza:** movimento, tecido, luz de estúdio ou rua, paleta da marca. Texto mínimo.
 - **Serviços locais:** pessoa da equipe real, cidade reconhecível, prova de proximidade.
@@ -74,28 +75,8 @@ Por tipo, existem 2 variações de arranjo. Alterne conforme quantos posts desse
 - **B2B e tecnologia:** problema do dia a dia do profissional, interface só como detalhe, tom claro e confiante.
 (Cada segmento ganha novas linhas conforme os exemplos da casa se acumulam.)
 
-## Referências visuais (imagens em referencias/criativos/)
-### agro-01 grade-identidade-escura (tech no campo, 4 posts em sistema)
-- Verde-floresta profundo + um verde-limão de destaque; branco para o título. O destaque pinta **só a palavra-chave** do título ("ao *satélite*", "*lucros*", "*responsabilidade*", "*consciência*").
-- Sistema repetido em todos os posts: logo pequeno no topo/rodapé esquerdo, tagline mínima no canto oposto ("Conectamos dados e natureza"), grafismo de arcos que lembra o logo.
-- Alterna **foto aérea/paisagem** (escala, dados) e **retrato humano** (confiança). Rostos reais, maduros, luz de golden hour, sem cara de banco de imagens.
-- Hierarquia: título grande, apoio fino em 2 linhas, pílulas pequenas de categoria ("Análises Inteligentes", "Dica do Produtor"), seta de ação.
-- Cartão arredondado verde-escuro sobre a foto para o texto ler sem escurecer a imagem toda.
-### agro-02 mão-na-terra (post único, vertical)
-- **Macro de mão na terra**, luz lateral quente, profundidade de campo rasa: emoção e tato antes de qualquer explicação.
-- Texto no terço inferior: título em duas linhas, 1ª branca e 2ª em verde-limão ("Produzir com / *inteligência.*"), apoio pequeno com ícone, chip "Conte conosco ↙" em vidro fosco (glassmorphism).
-- Rótulo flutuante verde-água com o benefício ("Mais eficiência em cada safra").
-- Área calma para o texto está no desfoque da terra; nada de texto sobre a mão.
-### agro-03 grade-verde-limão (conteúdo educativo/institucional, 4 posts)
-- Fundo **verde-limão chapado** alternando com foto de pessoa ou paisagem; título em verde-escuro sobre o limão, branco sobre foto.
-- Padrões: (1) retrato de animal/pessoa em close com texto no canto inferior; (2) colagem de 3 fotos verticais com ícones em quadradinhos limão sob título longo; (3) retrato emocional (olhos fechados, "paz merecida") com cartão escuro arredondado; (4) paisagem de pôr do sol com pessoa de costas e título centralizado no topo.
-- Títulos **emocionais e curtos**, no tom de frase de campo ("Cuidar do gado é cuidar do futuro", "Depois da colheita, vem a paz merecida"), com a palavra-chave destacada em cor.
-- Sempre: chip de CTA ("Fale conosco ↙"), rótulos pequenos com o benefício.
-### agro-04 recorte-humano (referência de foto; banco de imagens com marca d'água, usar só como estilo, nunca a imagem)
-- Pessoa **recortada** (fundo removido) para colocar sobre cor chapada da marca ou paisagem desfocada: o recorte dá profundidade e deixa o texto respirar ao lado.
-- Enquadramento **cortado de propósito**: rosto fora do quadro ou parcial, foco no gesto (mão tocando a planta), corpo em movimento. Parece flagrante, não pose.
-- Roupa de trabalho real: camisa de sarja cáqui com mangas dobradas e amassadas, jeans gasto, cinto de couro marcado. Pele com veias, pelos, sol e sujeira.
-- Contraluz de fim de tarde com borda dourada no contorno (rim light), cores terrosas dessaturadas.
+## Referências visuais
+As referências iconográficas ficam num acervo por segmento (public/referencias.js). Antes de cada criação o sistema busca as do segmento da empresa e do pedido e as envia na tarefa, em "REFERÊNCIAS ICONOGRÁFICAS". Use delas layout, hierarquia, tratamento e grafismo; nunca copie marca, texto ou pessoa.
 
 ### O que aprender para o prompt (vale para outros segmentos)
 1. **Uma palavra destacada em cor** no título cria ritmo e hierarquia; peça isso ao gerador.

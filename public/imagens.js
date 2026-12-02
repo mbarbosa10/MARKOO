@@ -574,6 +574,8 @@ ${c.variacoes.map((v, i) => `opção ${i + 1} [ângulo: ${v.angulo || "-"}]: tí
     const direcoes = serie ? Array(n).fill(sortearDirecoes(1, recentes.map((d) => d.direcao))[0]) : sortearDirecoes(n, recentes.map((d) => d.direcao));
     const tratamentos = serie ? Array(n).fill(sortear(TRATAMENTOS, 1, recentes.map((d) => d.tratamento))[0]) : sortear(TRATAMENTOS, n, recentes.map((d) => d.tratamento));
     s._direcoes = direcoes; s._tratamentos = tratamentos;
+    // Busca no acervo de referências antes de criar (Mateus, 2026-12-01).
+    s._refs = window.referenciasCriativas?.buscarReferencias(e, s.ideia, 3) || [];
     return `${window.criativoBase?.texto || ""}
 
 ========== ESTA TAREFA ==========
@@ -586,7 +588,7 @@ PEDIDO DO USUÁRIO: "${s.ideia.trim()}"
 ${blocoCopy(copy)}DATA DE HOJE: ${new Date().toLocaleDateString("pt-BR")}
 FORMATO: vertical 4:5 (feed do Instagram, 1080x1350). Respiro generoso: o primeiro texto começa só abaixo de 14% da altura, logo e CTA ficam acima de 86% da altura, e há margem lateral de pelo menos 8%. Diga isso no prompt em inglês ("4:5 portrait composition; leave the top 14% and bottom 14% free of text and logo; generous breathing room above the headline").
 DIREÇÃO DE ARTE: ${direcoes.map((d, i) => `opção ${i + 1}: ${d}`).join(" | ")}. ${serie ? `CARROSSEL: as ${n} opções são os CARDS de um mesmo carrossel, na ordem do pedido (opção 1 = card 1 / capa). Todos com a mesma direção, o mesmo tratamento, a mesma grade e o mesmo grafismo, para parecerem uma série; muda só o texto e a cena de cada card.` : "Cada opção segue a SUA direção, com arranjo, grafismo e composição claramente diferentes das outras."}
-TIPOGRAFIA FIXA DA MARCA: todo texto de todas as opções usa UMA só família, a do Business Design: ${fonteDe(e)}. Ela substitui qualquer fonte citada na direção de arte (serifada, condensada, manuscrita etc.); da direção use só layout, grafismo e composição. Varie apenas tamanho, peso, caixa e cor. Escreva a fonte no prompt.
+${s._refs?.length ? `REFERÊNCIAS ICONOGRÁFICAS (busca no acervo da MARKOO para o segmento desta empresa e deste pedido; siga o layout, a hierarquia, os blocos de cor e o tratamento delas, adaptados à marca; não copie textos, marcas nem pessoas):\n${window.referenciasCriativas.textoReferencias(s._refs)}\n` : ""}TIPOGRAFIA FIXA DA MARCA: todo texto de todas as opções usa UMA só família, a do Business Design: ${fonteDe(e)}. Ela substitui qualquer fonte citada na direção de arte (serifada, condensada, manuscrita etc.); da direção use só layout, grafismo e composição. Varie apenas tamanho, peso, caixa e cor. Escreva a fonte no prompt.
 TRATAMENTO DE COR E FUNDO: ${tratamentos.map((d, i) => `opção ${i + 1}: ${d}`).join(" | ")}.
 NÃO REPITA (já usado nos últimos criativos desta empresa): ${recentes.length ? recentes.map((d) => [d.direcao && chave(d.direcao), d.tratamento && chave(d.tratamento)].filter(Boolean).join(" + ")).join("; ") : "nada registrado ainda"}. PROIBIDO em TODAS as opções: qualquer degradê, fade de cor, céu escurecido ou tingido, vinheta ou faixa escura atrás do texto (deixa a arte genérica). A leitura do texto vem do layout: área calma da foto, bloco ou cartão de cor sólida, tela dividida ou fundo claro. Escreva isso no prompt. Cada campanha precisa parecer uma campanha nova.
 ${busca ? "PESQUISA: use a busca na web antes de escrever. Procure 3 referências atuais e reais (campanhas, posts de Instagram, portfólios de agência ou Behance) do segmento e do tema do pedido, e tire delas layout, tipografia e tratamento criativo para cada opção. Não copie marcas nem textos de terceiros. Liste as fontes em \"referencias\" de cada opção.\n" : ""}LOGO: ${comLogo ? "há uma imagem de referência com o logo da marca; peça para reproduzi-lo fielmente, pequeno, num canto inferior, sem alterar formas nem cores e SEM caixa, quadrado, placa ou fundo atrás dele (o logo aparece direto sobre a imagem, como no arquivo de referência)" : "não há logo; peça para não inventar logotipo nem marca d'água"}
@@ -698,6 +700,7 @@ Responda somente com JSON: {"ideias":[{"conceito":"...","prompt":"...","referenc
       // Guarda a direção e o tratamento usados: as próximas campanhas da empresa evitam repetir.
       d.direcao = s._direcoes?.[i] || ""; d.tratamento = s._tratamentos?.[i] || "";
       d.referencias = (Array.isArray(ideias[i].referencias) ? ideias[i].referencias : []).map(String).slice(0, 5);
+      d.refsAcervo = (s._refs || []).map((r) => r.id);
       designs.push(d);
     }
     return { empresaId: e.id, empresa: e.nome, formato: s.formato, ideia: s.ideia, designs, aviso: usouAgente ? "" : "O agente não montou o pedido; usei uma versão simples." };
