@@ -578,3 +578,7 @@ button.chat-thumb:focus-visible{outline:2px solid var(--brand);outline-offset:2p
 span.chat-thumb.chat-thumb-vazio{width:var(--thumb-w)}
 @keyframes thumbPulsa{50%{opacity:.5}}
 @media (prefers-reduced-motion:reduce){.chat-thumb-vazio{animation:none}}
+
+/* Anúncios em breve (Mateus, 2026-12-02): grupo recolhido com selo */
+.nav-breve{margin-left:var(--sp-2);padding:2px var(--sp-2);border-radius:999px;background:var(--brand-soft);color:var(--brand);font-size:.65rem;font-weight:600;letter-spacing:.02em;text-transform:none}
+.wrap.mini .nav-breve{display:none}
