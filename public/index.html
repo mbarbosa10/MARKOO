@@ -2557,7 +2557,7 @@ async function chatAcao(op, i, k){
     if (!window.imagensIA) { a.erro = "O gerador de imagens não carregou. Recarregue a página."; return fim(); }
     a.estado = "gerando"; a.erro = null; chatPintaMsg(i); window.markPet?.reage("pensa");
     try {
-      const r = await window.imagensIA.gerarParaChat(a);
+      const r = await window.imagensIA.gerarParaChat({ ...a, empresaId: c.empresaId || null });
       m.designs = r.designs; r.designs.forEach(d => { d.conversaId = c.id || null; }); chatSalvarImagens(c, r.designs); if (chat.hist) delete chat.hist[r.empresaId]; a.empresaId = r.empresaId; a.empresa = r.empresa; a.estado = "pronto"; chat.painel = c.painelPref !== "fechado"; a.formatoReal = r.formato; a.erro = r.aviso || r.designs.map(d => d.aviso).find(Boolean) || null;
       chat.edEstado = chat.edEstado || {}; chat.edEstado.sel = r.designs[0]?.id; chat.edEstado.camada = "fundo"; chat.aba = "editor";
       window.markPet?.reage("ok");

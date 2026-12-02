@@ -444,8 +444,9 @@ Responda somente com JSON: {"ideias":[{"conceito":"...","prompt":"..."}]} com ex
   /* Uso pelo chat da Home: o post sai em camadas editáveis (fundo de IA sem texto + textos, formas e logo), sem passar pelas perguntas. */
   const norm = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim();
 
-  async function empresasChat() {
-    if (!est.empresas) await carregarEmpresas();
+  // Lista de empresas com validade curta: empresa cadastrada depois de abrir a página também aparece (bug de 2026-12-01).
+  async function empresasChat(forcar = false) {
+    if (forcar || !est.empresas || Date.now() - (est.empresasEm || 0) > 30000) { await carregarEmpresas(); est.empresasEm = Date.now(); }
     return est.empresas;
   }
 
@@ -650,10 +651,16 @@ Responda somente com JSON: {"ideias":[{"conceito":"...","prompt":"...","referenc
     return final;
   }
 
-  async function gerarParaChat({ empresa: nome, pedido, qtd, formato }) {
-    const lista = await empresasChat();
+  // Acha a empresa pelo id da conversa (quando o chat já detectou) ou pelo nome que o agente escreveu.
+  const acharEmpresa = (lista, id, alvo) => (alvo && lista.find((x) => norm(x.nome) === alvo))
+    || (id && lista.find((x) => x.id === id))
+    || lista.find((x) => alvo && norm(x.nome) && (norm(x.nome).includes(alvo) || alvo.includes(norm(x.nome))))
+    || lista.find((x) => alvo && norm(x.nome).split(" ").some((w) => w.length >= 5 && alvo.split(" ").includes(w)));
+  async function gerarParaChat({ empresa: nome, empresaId, pedido, qtd, formato }) {
     const alvo = norm(nome);
-    const e = lista.find((x) => norm(x.nome) === alvo) || lista.find((x) => alvo && (norm(x.nome).includes(alvo) || alvo.includes(norm(x.nome))));
+    let lista = await empresasChat();
+    let e = acharEmpresa(lista, empresaId, alvo);
+    if (!e) { lista = await empresasChat(true); e = acharEmpresa(lista, empresaId, alvo); }
     if (!e) throw new Error(lista.length ? `Não achei a empresa "${nome}" no Business Design. Cadastradas: ${lista.map((x) => x.nome).join(", ")}.` : "Não há empresas cadastradas no Business Design.");
     if (!window.markEditor) throw new Error("O editor de posts não carregou. Recarregue a página.");
     const n = Math.min(3, Math.max(1, Math.round(Number(qtd)) || 2));
