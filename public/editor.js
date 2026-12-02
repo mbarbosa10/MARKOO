@@ -98,14 +98,32 @@
   }
   const lumParaHex = (l) => { const v = Math.round(255 * (l <= 0.0031308 ? l * 12.92 : 1.055 * l ** (1 / 2.4) - 0.055)); const h = Math.min(255, Math.max(0, v)).toString(16).padStart(2, "0"); return "#" + h + h + h; };
 
+  // O fundo é desenhado direto no canvas: imagem embutida num SVG carregado como <img> pode sair em branco
+  // (o navegador dispara onload antes de decodificar a foto), e o arquivo salvo ficava só com a cor de fundo (bug 2026-12-02).
   async function exportar(d, tipo = "image/png", qualidade = 0.92) {
-    const url = URL.createObjectURL(new Blob([svgCompleto(d)], { type: "image/svg+xml;charset=utf-8" }));
-    try {
-      const img = await carregar(url);
-      const c = document.createElement("canvas"); c.width = d.w; c.height = d.h;
-      c.getContext("2d").drawImage(img, 0, 0, d.w, d.h);
-      return await new Promise((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error("Não consegui gerar o arquivo."))), tipo, qualidade));
-    } finally { URL.revokeObjectURL(url); }
+    const c = document.createElement("canvas"); c.width = d.w; c.height = d.h;
+    const g = c.getContext("2d");
+    g.fillStyle = d.fundo?.cor || "#111111"; g.fillRect(0, 0, d.w, d.h);
+    if (d.fundo?.src) {
+      const f = await carregar(d.fundo.src);
+      if (f.decode) await f.decode().catch(() => {});
+      const k = Math.max(d.w / f.naturalWidth, d.h / f.naturalHeight), w = f.naturalWidth * k, h = f.naturalHeight * k;
+      g.drawImage(f, (d.w - w) / 2, (d.h - h) / 2, w, h);
+    }
+    if (d.fundo?.escurecer > 0) { g.globalAlpha = d.fundo.escurecer; g.fillStyle = "#000"; g.fillRect(0, 0, d.w, d.h); g.globalAlpha = 1; }
+    if (d.camadas?.length) {
+      // Logos também vão direto no canvas; o resto (texto e formas) vem do SVG sem imagens.
+      const semFundo = { ...d, fundo: { cor: "transparent", escurecer: 0 }, camadas: d.camadas.filter((x) => x.tipo !== "logo") };
+      const url = URL.createObjectURL(new Blob([svgCompleto(semFundo)], { type: "image/svg+xml;charset=utf-8" }));
+      try { g.drawImage(await carregar(url), 0, 0, d.w, d.h); } finally { URL.revokeObjectURL(url); }
+      for (const l of d.camadas.filter((x) => x.tipo === "logo" && x.src)) {
+        try {
+          const i = await carregar(l.src); const k = Math.min(l.w / i.naturalWidth, l.h / i.naturalHeight), w = i.naturalWidth * k, h = i.naturalHeight * k;
+          g.globalAlpha = l.opacidade ?? 1; g.drawImage(i, l.x + (l.w - w) / 2, l.y + (l.h - h) / 2, w, h); g.globalAlpha = 1;
+        } catch { /* logo que não abre não impede o arquivo */ }
+      }
+    }
+    return await new Promise((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error("Não consegui gerar o arquivo."))), tipo, qualidade));
   }
 
   /* ---------- do pedido do agente para o desenho ---------- */

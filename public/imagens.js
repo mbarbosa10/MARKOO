@@ -750,8 +750,15 @@ Responda somente com JSON: {"ideias":[{"conceito":"...","prompt":"...","referenc
         snap.docs.forEach((d) => saida.push({ ...d.data(), empresa: e.nome }));
       } catch (err) { console.warn(err); }
     }));
-    await Promise.all(saida.map(async (x) => { try { x.url = await storage.url(x.caminho); } catch { /* sem link */ } }));
+    await Promise.all(saida.map((x) => urlDoItem(x, storage)));
     return saida.sort((a, b) => String(b.criadoEm).localeCompare(String(a.criadoEm)));
+  }
+
+  // Arte pronta (sem camadas): a imagem gerada fica guardada como fundo; ela é a melhor miniatura e o melhor download.
+  // Também recupera os criativos salvos só com a cor de fundo antes da correção de 2026-12-02.
+  async function urlDoItem(x, storage) {
+    const pronta = x.design && !x.design.camadas?.length && x.design.fundo?.caminho;
+    try { x.url = await storage.url(pronta ? x.design.fundo.caminho : x.caminho); } catch { try { x.url = await storage.url(x.caminho); } catch { /* sem link */ } }
   }
 
   // Todos os criativos de uma empresa (do chat e da tela Imagens IA), do mais novo para o mais antigo.
@@ -761,7 +768,7 @@ Responda somente com JSON: {"ideias":[{"conceito":"...","prompt":"...","referenc
     const nome = empresas.find((e) => e.id === empresaId)?.nome || "";
     const snap = await db.collection(`empresas/${empresaId}/imagens`).orderBy("criadoEm", "desc").get();
     const itens = snap.docs.map((d) => ({ ...d.data(), empresa: nome }));
-    await Promise.all(itens.map(async (x) => { try { x.url = await storage.url(x.caminho); } catch { /* sem link */ } }));
+    await Promise.all(itens.map((x) => urlDoItem(x, storage)));
     return itens;
   }
 
